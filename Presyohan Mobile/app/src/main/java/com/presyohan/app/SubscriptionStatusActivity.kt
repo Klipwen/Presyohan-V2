@@ -16,8 +16,10 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 
 import androidx.core.widget.NestedScrollView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
@@ -569,7 +571,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
         try {
             var ownedStoresCount = 0
             var maxItemsInAStore = 0
-            var maxStaffInAStore = 1
+            var maxStaffInAStore = 0
 
             try {
                 val userStores = try {
@@ -593,6 +595,10 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                     stores.mapNotNull { it["id"]?.jsonPrimitive?.contentOrNull }
                 }
 
+                if (ownedStoresCount > 0) {
+                    maxStaffInAStore = 1 // Store owner counts as at least 1 staff member
+                }
+
                 for (sId in storeIds) {
                     try {
                         val products = SupabaseProvider.client.postgrest["products"].select {
@@ -604,9 +610,10 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                     } catch (_: Exception) {}
 
                     try {
-                        val members = SupabaseProvider.client.postgrest["store_members"].select {
-                            filter { eq("store_id", sId) }
-                        }.decodeList<JsonObject>()
+                        val members = SupabaseProvider.client.postgrest.rpc(
+                            "get_store_members",
+                            buildJsonObject { put("p_store_id", sId) }
+                        ).decodeList<JsonObject>()
                         val count = members.size.coerceAtLeast(1)
                         if (count > maxStaffInAStore) {
                             maxStaffInAStore = count
@@ -624,8 +631,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 progressStores.progress = 100
             } else {
                 tvStatStoresVal.text = "$ownedStoresCount / ${tier.storeLimit}"
-                val remainingStores = (tier.storeLimit - ownedStoresCount).coerceAtLeast(0)
-                val pct = if (tier.storeLimit > 0) ((remainingStores.toFloat() / tier.storeLimit) * 100).toInt().coerceIn(0, 100) else 0
+                val pct = if (tier.storeLimit > 0) ((ownedStoresCount.toFloat() / tier.storeLimit) * 100).toInt().coerceIn(0, 100) else 0
                 progressStores.progress = pct
             }
 
@@ -636,8 +642,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 progressItems.progress = 100
             } else {
                 tvStatItemsVal.text = "$maxItemsInAStore / ${tier.itemsPerStoreLimit}"
-                val remainingItems = (tier.itemsPerStoreLimit - maxItemsInAStore).coerceAtLeast(0)
-                val pct = if (tier.itemsPerStoreLimit > 0) ((remainingItems.toFloat() / tier.itemsPerStoreLimit) * 100).toInt().coerceIn(0, 100) else 0
+                val pct = if (tier.itemsPerStoreLimit > 0) ((maxItemsInAStore.toFloat() / tier.itemsPerStoreLimit) * 100).toInt().coerceIn(0, 100) else 0
                 progressItems.progress = pct
             }
 
@@ -648,8 +653,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 progressMembers.progress = 100
             } else {
                 tvStatMembersVal.text = "$maxStaffInAStore / ${tier.membersPerStoreLimit}"
-                val remainingMembers = (tier.membersPerStoreLimit - maxStaffInAStore).coerceAtLeast(0)
-                val pct = if (tier.membersPerStoreLimit > 0) ((remainingMembers.toFloat() / tier.membersPerStoreLimit) * 100).toInt().coerceIn(0, 100) else 0
+                val pct = if (tier.membersPerStoreLimit > 0) ((maxStaffInAStore.toFloat() / tier.membersPerStoreLimit) * 100).toInt().coerceIn(0, 100) else 0
                 progressMembers.progress = pct
             }
 

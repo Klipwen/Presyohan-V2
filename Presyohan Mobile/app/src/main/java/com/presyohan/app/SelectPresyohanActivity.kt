@@ -434,8 +434,8 @@ class SelectPresyohanActivity : AppCompatActivity() {
                 negativeButtonText = "Cancel",
                 negativeAction = null
             )
-        } else {
-            // PRO tier (or any limited tier)
+        } else if (SubscriptionConfig.IS_VIP_VISIBLE) {
+            // PRO tier (When VIP is visible)
             ReusableDialogHelper.showCustomDialog(
                 context = this,
                 title = "Upgrade to VIP",
@@ -445,6 +445,17 @@ class SelectPresyohanActivity : AppCompatActivity() {
                     SubscriptionPaywallActivity.launch(this@SelectPresyohanActivity, "vip")
                 },
                 negativeButtonText = "Cancel",
+                negativeAction = null
+            )
+        } else {
+            // PRO tier (When VIP is temporarily hidden)
+            ReusableDialogHelper.showCustomDialog(
+                context = this,
+                title = "Store Limit Reached",
+                message = "You have reached your plan limit of $maxLimit Presyohan stores.",
+                positiveButtonText = "Got It",
+                positiveAction = {},
+                negativeButtonText = null,
                 negativeAction = null
             )
         }

@@ -83,8 +83,8 @@ object CreateStoreDialogHelper {
                             },
                             negativeButtonText = "Cancel"
                         )
-                    } else {
-                        // PRO Tier (or other limited tier)
+                    } else if (SubscriptionConfig.IS_VIP_VISIBLE) {
+                        // PRO Tier (When VIP is visible)
                         ReusableDialogHelper.showCustomDialog(
                             context = activity,
                             title = "Upgrade to VIP",
@@ -94,6 +94,17 @@ object CreateStoreDialogHelper {
                                 SubscriptionPaywallActivity.launch(activity, "vip")
                             },
                             negativeButtonText = "Cancel"
+                        )
+                    } else {
+                        // PRO Tier (When VIP is temporarily hidden)
+                        val storeWord = if (storeLimit == 1) "store" else "stores"
+                        ReusableDialogHelper.showCustomDialog(
+                            context = activity,
+                            title = "Store Limit Reached",
+                            message = "You have reached your plan limit of $storeLimit $storeWord. You can manage or edit your existing stores.",
+                            positiveButtonText = "Got It",
+                            positiveAction = {},
+                            negativeButtonText = null
                         )
                     }
                     return@launch

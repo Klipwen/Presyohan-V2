@@ -1003,6 +1003,19 @@ object SubscriptionManager {
         onDismiss: (() -> Unit)? = null
     ) {
         val tierName = if (requiredTier.equals("vip", ignoreCase = true)) "VIP" else "PRO"
+        if (requiredTier.equals("vip", ignoreCase = true) && !SubscriptionConfig.IS_VIP_VISIBLE) {
+            ReusableDialogHelper.showCustomDialog(
+                context = activity,
+                title = "Feature Unavailable",
+                message = "$featureName is not available on your current plan.",
+                positiveButtonText = "Got It",
+                positiveAction = {
+                    onDismiss?.invoke()
+                },
+                negativeButtonText = null
+            )
+            return
+        }
         ReusableDialogHelper.showCustomDialog(
             context = activity,
             title = "Upgrade to $tierName",
@@ -1030,6 +1043,17 @@ object SubscriptionManager {
     ) {
         val tierName = if (requiredTier.equals("vip", ignoreCase = true)) "VIP" else "PRO"
         val word = if (limit == 1) resourceName else "${resourceName}s"
+        if (requiredTier.equals("vip", ignoreCase = true) && !SubscriptionConfig.IS_VIP_VISIBLE) {
+            ReusableDialogHelper.showCustomDialog(
+                context = activity,
+                title = "Limit Reached",
+                message = "You have reached your limit of $limit $word on your current plan.",
+                positiveButtonText = "Got It",
+                positiveAction = {},
+                negativeButtonText = null
+            )
+            return
+        }
         ReusableDialogHelper.showCustomDialog(
             context = activity,
             title = "Upgrade to $tierName",

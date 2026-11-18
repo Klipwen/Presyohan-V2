@@ -411,7 +411,8 @@ object GeminiParser {
                   "itemName": "string (the name of the product)",
                   "description": "string (brief product details, size, or packaging)",
                   "price": number (the price in PHP, e.g. 15.00),
-                  "unit": "string (the unit size or weight, e.g., '500 ml', '1 kg', 'piece')"
+                  "unit": "string (the unit size or weight, e.g., '500 ml', '1 kg', 'piece')",
+                  "productUrl": "string (the direct URL to the product page or store page found via Google Search grounding, e.g., 'https://www.sm-markets.com/product/...' — MUST start with https:// or http://. If no specific product URL is available from search results, use null)"
                 }
               ]
             }
@@ -537,6 +538,104 @@ object GeminiParser {
         val apiResponse = jsonDecoder.decodeFromString<InternetSearchResponse>(cleanedJson)
         apiResponse.items
     }
+
+    /**
+     * Identifies consumer product name, brand, variant, and size from a photographed item.
+     * Returns the concise search term string, or null if the image does not depict a recognizable product.
+     */
+    suspend fun identifyProductFromImage(
+        imageBytes: ByteArray,
+        mimeType: String = "image/jpeg"
+    ): String? = withContext(Dispatchers.IO) {
+        val apiKey = BuildConfig.GEMINI_API_KEY
+        if (apiKey.isBlank() || apiKey == "YOUR_API_KEY_HERE") {
+            throw IllegalStateException("API key not configured")
+        }
+
+        val systemInstructionText = """
+            You are an expert product recognition assistant in the Philippines.
+            Analyze the provided image and identify the exact consumer product name, including brand, flavor/variant, and package size or unit if visible (e.g. 'Bear Brand Powdered Milk 320g', 'Coca-Cola Original 1.5L', 'San Miguel Pale Pilsen Can 330ml', 'Lucky Me Instant Pancit Canton Original 80g').
+            Format your response strictly as a JSON object matching this structure:
+            {
+              "productName": "string (the clean, specific search query for this product, or null if not a recognizable product)"
+            }
+            Do NOT include any markdown formatting, backticks, or explanation. Only return the JSON.
+        """.trimIndent()
+
+        val base64Data = android.util.Base64.encodeToString(imageBytes, android.util.Base64.NO_WRAP)
+        val promptText = "Identify the product in this photo for price search."
+
+        val requestObj = GeminiRestRequest(
+            systemInstruction = GeminiRestSystemInstruction(
+                parts = listOf(GeminiRestPart(text = systemInstructionText))
+            ),
+            contents = listOf(
+                GeminiRestContent(
+                    role = "user",
+                    parts = listOf(
+                        GeminiRestPart(inlineData = GeminiRestInlineData(mimeType = mimeType, data = base64Data)),
+                        GeminiRestPart(text = promptText)
+                    )
+                )
+            ),
+            generationConfig = GeminiRestGenerationConfig(
+                responseMimeType = "application/json",
+                temperature = 0.1
+            )
+        )
+
+        val requestBody = jsonDecoder.encodeToString(requestObj)
+        var responseText: String? = null
+        var lastError: Exception? = null
+
+        val modelsToTry = listOf("gemini-1.5-flash", "gemini-1.5-flash-8b", "gemini-3.1-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest", "gemini-2.5-flash-lite")
+        for (modelName in modelsToTry) {
+            try {
+                val url = URL("https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent?key=$apiKey")
+                val conn = url.openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                conn.setRequestProperty("Accept", "application/json")
+                conn.doOutput = true
+                conn.connectTimeout = 30000
+                conn.readTimeout = 30000
+
+                conn.outputStream.use { os ->
+                    val input = requestBody.toByteArray(Charsets.UTF_8)
+                    os.write(input, 0, input.size)
+                }
+
+                val responseCode = conn.responseCode
+                if (responseCode == HttpURLConnection.HTTP_OK) {
+                    responseText = conn.inputStream.bufferedReader().use { it.readText() }
+                    break
+                } else {
+                    val errorText = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
+                    throw IllegalStateException("API call to $modelName failed with code $responseCode: $errorText")
+                }
+            } catch (e: Exception) {
+                lastError = e
+                android.util.Log.w("GeminiParser", "Failed to identify product with $modelName: ${e.message}")
+            }
+        }
+
+        if (responseText == null) {
+            throw lastError ?: IllegalStateException("All Gemini models failed to respond")
+        }
+
+        val restResponse = jsonDecoder.decodeFromString<GeminiRestResponse>(responseText)
+        val rawJson = restResponse.candidates.firstOrNull()?.content?.parts?.firstOrNull()?.text
+            ?: return@withContext null
+
+        val cleanedJson = cleanJson(rawJson)
+        val result = try {
+            jsonDecoder.decodeFromString<ProductIdentificationResponse>(cleanedJson)
+        } catch (_: Exception) {
+            null
+        }
+
+        result?.productName?.trim()?.takeIf { it.isNotBlank() }
+    }
 }
 
 @Serializable
@@ -600,12 +699,18 @@ data class InternetSearchProduct(
     val itemName: String,
     val description: String? = null,
     val price: Double = 0.0,
-    val unit: String? = null
+    val unit: String? = null,
+    val productUrl: String? = null
 )
 
 @Serializable
 data class InternetSearchResponse(
     val items: List<InternetSearchProduct>
+)
+
+@Serializable
+data class ProductIdentificationResponse(
+    val productName: String? = null
 )
 
 

@@ -209,6 +209,45 @@ object ReusableDialogHelper {
         return dialog
     }
 
+    /**
+     * Reusable photo source choice dialog (Take Photo vs Upload Photo).
+     * Reuses dialog_photo_choice.xml and allows dynamic title customization.
+     */
+    fun showPhotoChoiceDialog(
+        context: Context,
+        title: String = "Search Product by Photo",
+        onTakePhoto: () -> Unit,
+        onUploadPhoto: () -> Unit
+    ): Dialog {
+        val dialog = Dialog(context)
+        val view = LayoutInflater.from(context).inflate(R.layout.dialog_photo_choice, null)
+        dialog.setContentView(view)
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        val tvTitle = view.findViewById<TextView>(R.id.dialogTitle)
+        val btnTakePhoto = view.findViewById<AppCompatButton>(R.id.btnTakePhoto)
+        val btnUploadPhoto = view.findViewById<AppCompatButton>(R.id.btnUploadPhoto)
+
+        tvTitle.text = title
+
+        btnTakePhoto.setOnClickListener {
+            dialog.dismiss()
+            onTakePhoto()
+        }
+
+        btnUploadPhoto.setOnClickListener {
+            dialog.dismiss()
+            onUploadPhoto()
+        }
+
+        dialog.show()
+
+        val width = (context.resources.displayMetrics.widthPixels * 0.95).toInt()
+        dialog.window?.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT)
+
+        return dialog
+    }
+
     fun showSuccessDialog(
         context: Context,
         isPasswordReset: Boolean,

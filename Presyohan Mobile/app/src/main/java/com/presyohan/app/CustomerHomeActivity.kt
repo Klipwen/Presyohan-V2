@@ -48,6 +48,15 @@ import com.presyohan.app.helper.ISwipeViewHolder
 import com.presyohan.app.helper.SwipeRevealTouchHelper
 import android.util.Log
 import java.text.SimpleDateFormat
+import android.net.Uri
+import java.net.URLEncoder
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import androidx.activity.result.contract.ActivityResultContracts
+import java.io.File
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import java.io.ByteArrayOutputStream
 
 class CustomerHomeActivity : AppCompatActivity() {
 
@@ -86,7 +95,21 @@ class CustomerHomeActivity : AppCompatActivity() {
     private lateinit var layoutInternetBottomCard: View
     private lateinit var tvInternetBottomCardText: TextView
     private lateinit var tvInternetBottomCardAction: TextView
+    private lateinit var fabCameraSearch: ImageView
+    private var tempCameraFile: File? = null
+    private var tempCameraUri: Uri? = null
     private var internetSearchFailureCount = 0
+
+    // Internet Search Cache — persists across app background/foreground transitions.
+    // Only cleared when the user explicitly exits online search mode.
+    private var cachedInternetSearchQuery: String? = null
+    private var cachedInternetSearchResults: List<InternetSearchProduct>? = null
+
+    private val internetSearchCacheJson = Json {
+        ignoreUnknownKeys = true
+        coerceInputValues = true
+        isLenient = true
+    }
 
     // Load More state properties
     private var visibleProductsLimit = 10
@@ -222,6 +245,37 @@ class CustomerHomeActivity : AppCompatActivity() {
         val productPrices: List<Double>
     )
 
+    // Visual Search Activity Result Launchers
+    private val gallerySearchLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            processImageForSearch(uri)
+        }
+    }
+
+    private val cameraSearchLauncher = registerForActivityResult(
+        ActivityResultContracts.TakePicture()
+    ) { success: Boolean ->
+        val file = tempCameraFile
+        if (success && file != null && file.exists()) {
+            val uri = tempCameraUri ?: Uri.fromFile(file)
+            processImageForSearch(uri)
+        } else {
+            cleanupTempCameraFile()
+        }
+    }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { isGranted: Boolean ->
+        if (isGranted) {
+            launchCameraForSearch()
+        } else {
+            Toast.makeText(this, "Camera permission is needed to take a product photo.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_customer_home)
@@ -274,6 +328,11 @@ class CustomerHomeActivity : AppCompatActivity() {
         layoutInternetBottomCard = findViewById(R.id.layoutInternetBottomCard)
         tvInternetBottomCardText = findViewById(R.id.tvInternetBottomCardText)
         tvInternetBottomCardAction = findViewById(R.id.tvInternetBottomCardAction)
+        fabCameraSearch = findViewById(R.id.fabCameraSearch)
+
+        fabCameraSearch.setOnClickListener {
+            showVisualSearchChoiceDialog()
+        }
 
         // Apply dynamic top padding to header layouts matching status bar height
         val headerPresyohan = findViewById<View>(R.id.headerPresyohan)
@@ -408,6 +467,9 @@ class CustomerHomeActivity : AppCompatActivity() {
             },
             getStoreRelationship = { storeId ->
                 getStoreRelationship(storeId)
+            },
+            onInternetProductClick = { product ->
+                showExternalRedirectDialog(product)
             }
         )
         storeAdapter = CustomerStoreAdapter(
@@ -725,21 +787,14 @@ class CustomerHomeActivity : AppCompatActivity() {
             return
         }
 
-        // 4. If search bar is focused, ALWAYS show suggested searches (even if user has Suki stores)
+        // 4. Show suggested searches ONLY when search bar is actively focused
         if (searchEditText.hasFocus()) {
             layoutQuickSearchCards.visibility = View.VISIBLE
             return
         }
 
-        // 5. If not focused, show quick search cards ONLY if user has NO Suki stores linked
-        val hasSukiPartners = searchAdapter.linkedStoreIds.isNotEmpty() || allStores.any { !it.is_standard_store }
-        if (hasSukiPartners) {
-            layoutQuickSearchCards.visibility = View.GONE
-            return
-        }
-
-        // If all conditions pass, show the quick search cards!
-        layoutQuickSearchCards.visibility = View.VISIBLE
+        // Keep quick search cards hidden during normal home feed browsing
+        layoutQuickSearchCards.visibility = View.GONE
     }
 
     private fun updateFilterTabVisibility(animate: Boolean = true) {
@@ -920,13 +975,43 @@ class CustomerHomeActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         SessionManager.markCustomerHome(this)
+
+        val prefs = getSharedPreferences("presyo_prefs", MODE_PRIVATE)
+
+        // ── Internet Search Cache Guard ──────────────────────────────────────
+        // If the user is in internet search mode (e.g. they left the app to browse a product
+        // in the external browser and just came back), we must NOT reload local store data or
+        // re-execute the online search. This would wipe their results, show a spinner, and
+        // consume another precious daily search quota. Instead we restore from cache (or just
+        // leave the existing in-memory list untouched) and return early from the heavy reload.
+        if (isInternetPriceSearchMode) {
+            loadUserProfile()
+            loadNotifBadge()
+            // If in-memory results were wiped by process death, try to restore from disk
+            if (cachedInternetSearchResults == null) {
+                val diskCache = loadInternetSearchFromDisk()
+                if (diskCache != null) {
+                    val (restoredQuery, restoredResults) = diskCache
+                    cachedInternetSearchQuery = restoredQuery
+                    cachedInternetSearchResults = restoredResults
+                    val searchItems: List<SearchItem> =
+                        restoredResults.map { SearchItem.InternetProduct(it) } + SearchItem.BackToLocalCard
+                    rvCustomerPrices.visibility = View.VISIBLE
+                    searchAdapter.updateList(searchItems)
+                }
+            }
+            fabCameraSearch.visibility = View.VISIBLE
+            ReusableDialogHelper.checkAndShowBroadcast(this, lifecycleScope)
+            return
+        }
+        // ────────────────────────────────────────────────────────────────────
+
         // Reload in case the user joined a new store
         loadCustomerData(showShimmer = true)
         loadUserProfile()
         loadNotifBadge()
 
         // Handle pending onboarding actions
-        val prefs = getSharedPreferences("presyo_prefs", MODE_PRIVATE)
         val pendingAction = prefs.getString("onboarding_action_pending", null)
         if (pendingAction != null) {
             prefs.edit().remove("onboarding_action_pending").apply()
@@ -1142,12 +1227,17 @@ class CustomerHomeActivity : AppCompatActivity() {
             toggleEmptyState(true, "Internet Price Search")
         }
         updateQuickSearchCardsVisibility()
+        fabCameraSearch.visibility = View.VISIBLE
         isSwitchingModes = false
     }
 
     private fun exitInternetSearchMode() {
         isSwitchingModes = true
         isInternetPriceSearchMode = false
+
+        // Clear the search result cache — the user has explicitly chosen to leave online search
+        clearInternetSearchCache()
+        fabCameraSearch.visibility = View.GONE
 
         // Cancel jobs and stop animations
         internetSearchJob?.cancel()
@@ -1193,6 +1283,282 @@ class CustomerHomeActivity : AppCompatActivity() {
         updateQuickSearchCardsVisibility()
         filterAndRenderData(delayMillis = 0L)
         isSwitchingModes = false
+    }
+
+    // ─── Internet Search Cache Helpers ────────────────────────────────────────
+
+    /**
+     * Persist the successful internet search result to disk so it survives process death
+     * (e.g. Android kills the app after a long browser session and the user reopens it).
+     */
+    private fun saveInternetSearchToDisk(query: String, results: List<InternetSearchProduct>) {
+        try {
+            val json = internetSearchCacheJson.encodeToString(results)
+            getSharedPreferences("presyo_prefs", MODE_PRIVATE).edit()
+                .putString("cached_internet_query", query)
+                .putString("cached_internet_results", json)
+                .apply()
+        } catch (e: Exception) {
+            Log.w("CustomerHome", "Failed to save internet search cache: ${e.message}")
+        }
+    }
+
+    /**
+     * Restore a previously cached internet search result from disk.
+     * Returns a Pair<query, results> or null if nothing is cached.
+     */
+    private fun loadInternetSearchFromDisk(): Pair<String, List<InternetSearchProduct>>? {
+        return try {
+            val prefs = getSharedPreferences("presyo_prefs", MODE_PRIVATE)
+            val query = prefs.getString("cached_internet_query", null) ?: return null
+            val json = prefs.getString("cached_internet_results", null) ?: return null
+            val results = internetSearchCacheJson.decodeFromString<List<InternetSearchProduct>>(json)
+            if (results.isEmpty()) null else Pair(query, results)
+        } catch (e: Exception) {
+            Log.w("CustomerHome", "Failed to load internet search cache: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * Clear both the in-memory and on-disk internet search caches.
+     * Called only when the user explicitly exits the online search mode.
+     */
+    private fun clearInternetSearchCache() {
+        cachedInternetSearchQuery = null
+        cachedInternetSearchResults = null
+        getSharedPreferences("presyo_prefs", MODE_PRIVATE).edit()
+            .remove("cached_internet_query")
+            .remove("cached_internet_results")
+            .apply()
+    }
+
+    // ─── External Redirect Helpers ────────────────────────────────────────────
+
+    /**
+     * Shows a centered confirmation pop-up before opening the product's external page.
+     * Reuses [ReusableDialogHelper.showCustomDialog] (and its AppCompatButton styling)
+     * to stay consistent with the existing dialog style across the whole app.
+     */
+    private fun showExternalRedirectDialog(product: InternetSearchProduct) {
+        ReusableDialogHelper.showCustomDialog(
+            context = this,
+            title = "Visit Store Website?",
+            message = "You are about to view \"${product.itemName}\" on ${product.sourceName}.\n\nExternal websites may have different prices and availability.",
+            positiveButtonText = "Open Website",
+            positiveAction = { openExternalProductLink(product) },
+            negativeButtonText = "Cancel"
+        )
+    }
+
+    /**
+     * Resolves the final URL for a product and opens it in the user's default external browser.
+     *
+     * - If [InternetSearchProduct.productUrl] is a valid URL it is used directly.
+     * - Otherwise, a Google Search query is constructed as a safe fallback so the user
+     *   is never left with a broken or dead link.
+     */
+    private fun openExternalProductLink(product: InternetSearchProduct) {
+        val resolvedUrl = resolveProductUrl(product)
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(resolvedUrl))
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            Toast.makeText(this, "No web browser found to open this link.", Toast.LENGTH_SHORT).show()
+        } catch (e: Exception) {
+            Log.e("CustomerHome", "Failed to open URL: $resolvedUrl — ${e.message}")
+            Toast.makeText(this, "Could not open the link.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /**
+     * Returns a valid URL for the given product.
+     * Uses [InternetSearchProduct.productUrl] if it is a proper http/https URL,
+     * otherwise falls back to a Google search query combining the item name, source, and
+     * "price philippines" so the user always reaches a useful page.
+     */
+    private fun resolveProductUrl(product: InternetSearchProduct): String {
+        val directUrl = product.productUrl
+        if (!directUrl.isNullOrBlank() &&
+            (directUrl.startsWith("https://") || directUrl.startsWith("http://"))
+        ) {
+            return directUrl
+        }
+        // Fallback: build a targeted Google search query
+        val searchTerms = "${product.itemName} ${product.sourceName} price philippines"
+        val encoded = URLEncoder.encode(searchTerms, "UTF-8")
+        return "https://www.google.com/search?q=$encoded"
+    }
+
+    // ─── Visual Search (Photo / Camera) Helpers ──────────────────────────────
+
+    /**
+     * Opens the reusable photo choice dialog with title "Search Product by Photo".
+     */
+    private fun showVisualSearchChoiceDialog() {
+        ReusableDialogHelper.showPhotoChoiceDialog(
+            context = this,
+            title = "Search Product by Photo",
+            onTakePhoto = {
+                checkCameraPermissionAndLaunch()
+            },
+            onUploadPhoto = {
+                gallerySearchLauncher.launch("image/*")
+            }
+        )
+    }
+
+    private fun checkCameraPermissionAndLaunch() {
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                this,
+                android.Manifest.permission.CAMERA
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            launchCameraForSearch()
+        } else {
+            cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun launchCameraForSearch() {
+        try {
+            cleanupTempCameraFile()
+            val cameraDir = File(cacheDir, "shared_images").apply { mkdirs() }
+            val file = File(cameraDir, "temp_search_${System.currentTimeMillis()}.jpg")
+            tempCameraFile = file
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                file
+            )
+            tempCameraUri = uri
+            cameraSearchLauncher.launch(uri)
+        } catch (e: Exception) {
+            Log.e("CustomerHome", "Error launching camera: ${e.message}")
+            Toast.makeText(this, "Unable to open camera: ${e.message}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun cleanupTempCameraFile() {
+        try {
+            tempCameraFile?.delete()
+            tempCameraFile = null
+            tempCameraUri = null
+        } catch (_: Exception) {}
+    }
+
+    /**
+     * Reads image bytes, downscales/compresses to save bandwidth & speed up inference,
+     * and sends to Gemini to extract the exact product query for online price search.
+     */
+    private fun processImageForSearch(uri: Uri) {
+        // Clear previous search items, list, and cache immediately so the
+        // loading state animation does not overlap old search results
+        searchAdapter.updateList(emptyList())
+        rvCustomerPrices.visibility = View.GONE
+        layoutInternetBottomCard.visibility = View.GONE
+        toggleEmptyState(false, "")
+        clearInternetSearchCache()
+
+        // Show progress overlay
+        layoutInternetSearchProgress.visibility = View.VISIBLE
+        tvInternetSearchProgressSubtitle.text = "Identifying product from photo..."
+        startInternetSearchAnimations()
+        headerProgressBar.visibility = View.VISIBLE
+        btnInternetSearchAction.text = "Searching..."
+        btnBackToLocalStoresTop.visibility = View.GONE
+
+        lifecycleScope.launch(Dispatchers.IO) {
+            var compressedBytes: ByteArray? = null
+            try {
+                contentResolver.openInputStream(uri)?.use { stream ->
+                    val originalBitmap = BitmapFactory.decodeStream(stream)
+                    if (originalBitmap != null) {
+                        // Downscale to max 1024px to ensure super fast upload and inference
+                        val maxDimension = 1024
+                        val width = originalBitmap.width
+                        val height = originalBitmap.height
+                        val scaledBitmap = if (width > maxDimension || height > maxDimension) {
+                            val ratio = width.toFloat() / height.toFloat()
+                            val (targetW, targetH) = if (ratio > 1) {
+                                Pair(maxDimension, (maxDimension / ratio).toInt())
+                            } else {
+                                Pair((maxDimension * ratio).toInt(), maxDimension)
+                            }
+                            Bitmap.createScaledBitmap(originalBitmap, targetW, targetH, true)
+                        } else {
+                            originalBitmap
+                        }
+
+                        val baos = ByteArrayOutputStream()
+                        scaledBitmap.compress(Bitmap.CompressFormat.JPEG, 80, baos)
+                        compressedBytes = baos.toByteArray()
+
+                        if (scaledBitmap != originalBitmap) {
+                            scaledBitmap.recycle()
+                        }
+                        originalBitmap.recycle()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("CustomerHome", "Failed to read image stream: ${e.message}")
+            } finally {
+                cleanupTempCameraFile()
+            }
+
+            val imageBytes = compressedBytes
+            if (imageBytes == null || imageBytes.isEmpty()) {
+                withContext(Dispatchers.Main) {
+                    layoutInternetSearchProgress.visibility = View.GONE
+                    stopInternetSearchAnimations()
+                    headerProgressBar.visibility = View.GONE
+                    btnInternetSearchAction.text = "Search"
+                    btnBackToLocalStoresTop.visibility = View.VISIBLE
+                    Toast.makeText(this@CustomerHomeActivity, "Could not load selected photo.", Toast.LENGTH_SHORT).show()
+                }
+                return@launch
+            }
+
+            try {
+                val identifiedName = GeminiParser.identifyProductFromImage(imageBytes)
+
+                withContext(Dispatchers.Main) {
+                    if (!identifiedName.isNullOrBlank()) {
+                        // Populate search bar so user sees the recognized product
+                        searchEditText.setText(identifiedName)
+                        searchEditText.setSelection(identifiedName.length)
+                        // Trigger standard internet price search pipeline
+                        performInternetSearch(identifiedName)
+                    } else {
+                        layoutInternetSearchProgress.visibility = View.GONE
+                        stopInternetSearchAnimations()
+                        headerProgressBar.visibility = View.GONE
+                        btnInternetSearchAction.text = "Search"
+                        btnBackToLocalStoresTop.visibility = View.VISIBLE
+                        Toast.makeText(
+                            this@CustomerHomeActivity,
+                            "Could not clearly identify the product. Please try another angle or enter name manually.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("CustomerHome", "Gemini visual identification failed: ${e.message}")
+                withContext(Dispatchers.Main) {
+                    layoutInternetSearchProgress.visibility = View.GONE
+                    stopInternetSearchAnimations()
+                    headerProgressBar.visibility = View.GONE
+                    btnInternetSearchAction.text = "Search"
+                    btnBackToLocalStoresTop.visibility = View.VISIBLE
+                    Toast.makeText(
+                        this@CustomerHomeActivity,
+                        "AI recognition service busy: ${e.localizedMessage ?: "Please try again"}",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
     }
 
     private fun isGibberish(query: String): Boolean {
@@ -1316,6 +1682,14 @@ class CustomerHomeActivity : AppCompatActivity() {
 
                 // Increment daily internet search usage
                 SubscriptionManager.consumeQuota(this@CustomerHomeActivity, uid, SubscriptionManager.DailyQuotaType.INTERNET_SEARCH, tierInfo.internetSearchQuota)
+
+                // Cache the successful results so the user can leave the app and return
+                // without triggering another API call or consuming more quota
+                if (results.isNotEmpty()) {
+                    cachedInternetSearchQuery = query
+                    cachedInternetSearchResults = results
+                    saveInternetSearchToDisk(query, results)
+                }
 
                 // Map results to SearchItem and append BackToLocalCard at the very bottom
                 val searchItems: List<SearchItem> = if (results.isNotEmpty()) {
@@ -2114,7 +2488,20 @@ class CustomerHomeActivity : AppCompatActivity() {
                 visibleProductsLimit = 10
                 isLoadMoreLoading = false
                 if (isInternetPriceSearchMode) {
-                    if (currentSearchQuery.isNotEmpty()) {
+                    // Cache-aware guard: if we already have results for the active query in
+                    // memory, do NOT call performInternetSearch again. This prevents the app
+                    // from draining the user's daily search quota when they simply switch
+                    // back from the external browser or another app.
+                    val cached = cachedInternetSearchResults
+                    val cachedQuery = cachedInternetSearchQuery
+                    if (cached != null && !cached.isEmpty() && cachedQuery == currentSearchQuery) {
+                        // Results are already displayed — just ensure the list stays intact
+                        val searchItems: List<SearchItem> =
+                            cached.map { SearchItem.InternetProduct(it) } + SearchItem.BackToLocalCard
+                        rvCustomerPrices.visibility = View.VISIBLE
+                        searchAdapter.updateList(searchItems)
+                    } else if (currentSearchQuery.isNotEmpty()) {
+                        // A genuinely new query — go ahead and fetch
                         performInternetSearch(currentSearchQuery)
                     } else {
                         searchAdapter.updateList(emptyList())
@@ -2283,7 +2670,11 @@ class CustomerHomeActivity : AppCompatActivity() {
                 // If query is empty, render default prices tab
                 if (query.isEmpty()) {
                     findViewById<View>(R.id.layoutSearchLoading).visibility = View.GONE
-                    rvCustomerPrices.visibility = View.VISIBLE
+                    if (searchEditText.hasFocus()) {
+                        rvCustomerPrices.visibility = View.GONE
+                    } else {
+                        rvCustomerPrices.visibility = View.VISIBLE
+                    }
 
                     val searchItems: List<SearchItem> = if (snapshotStores.isEmpty()) {
                         emptyList()
@@ -2792,7 +3183,8 @@ class CustomerHomeActivity : AppCompatActivity() {
         private val onBackToLocalClick: () -> Unit,
         private val onSukiRequestClick: ((storeId: String, storeName: String) -> Unit)? = null,
         private val onProductClick: ((DisplayProduct) -> Unit)? = null,
-        private val getStoreRelationship: ((String) -> String?)? = null
+        private val getStoreRelationship: ((String) -> String?)? = null,
+        private val onInternetProductClick: ((InternetSearchProduct) -> Unit)? = null
     ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
         var linkedStoreIds: Set<String> = emptySet()
@@ -3000,6 +3392,9 @@ class CustomerHomeActivity : AppCompatActivity() {
                     prodHolder.tvProductUnits.text = data.unit ?: ""
                     prodHolder.tvProductUnits.visibility = if (data.unit.isNullOrBlank()) View.GONE else View.VISIBLE
                     prodHolder.tvProductPrice.text = String.format(Locale.US, "₱ %,.2f", data.price)
+                    prodHolder.itemView.setOnClickListener {
+                        onInternetProductClick?.invoke(data)
+                    }
                 }
                 is SearchItem.LoadMorePrices -> {
                     val lmHolder = holder as LoadMoreViewHolder
