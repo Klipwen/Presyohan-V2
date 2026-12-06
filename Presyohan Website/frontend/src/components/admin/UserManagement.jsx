@@ -115,11 +115,20 @@ export default function UserManagement() {
     );
   };
 
+  const isVipTier = (t) => t === 'vip' || t === 'vip_multi' || t === 'vip_chain';
+  const formatTierLabel = (t) => {
+    if (t === 'vip_chain') return 'VIP CHAIN';
+    if (t === 'vip_multi') return 'VIP MULTI';
+    if (t === 'vip') return 'VIP SINGLE';
+    return (t || 'free').toUpperCase();
+  };
+
   // Helper to determine subscription state
   const getSubscriptionInfo = (user) => {
     const tier = (user.subscription_tier || 'free').toLowerCase();
     const expiresAt = user.subscription_expires_at ? new Date(user.subscription_expires_at) : null;
     const now = new Date();
+    const displayTier = formatTierLabel(tier);
 
     if (tier === 'free') {
       return { tier: 'free', status: 'free', label: 'Free Tier', isExpired: false, daysLeft: null };
@@ -129,7 +138,7 @@ export default function UserManagement() {
       return {
         tier,
         status: 'lifetime',
-        label: `${tier.toUpperCase()} • Lifetime`,
+        label: `${displayTier} • Lifetime`,
         isExpired: false,
         daysLeft: null
       };
@@ -139,7 +148,7 @@ export default function UserManagement() {
       return {
         tier,
         status: 'expired',
-        label: `${tier.toUpperCase()} (Expired)`,
+        label: `${displayTier} (Expired)`,
         isExpired: true,
         daysLeft: 0,
         expiryDate: expiresAt
@@ -157,7 +166,7 @@ export default function UserManagement() {
     return {
       tier,
       status: 'active_trial',
-      label: `${tier.toUpperCase()} • ${timeText}`,
+      label: `${displayTier} • ${timeText}`,
       isExpired: false,
       daysLeft: diffDays,
       expiryDate: expiresAt
@@ -182,8 +191,14 @@ export default function UserManagement() {
 
     const subInfo = getSubscriptionInfo(user);
     let matchesSubscription = true;
-    if (subscriptionFilter === 'vip') {
+    if (subscriptionFilter === 'vip_all') {
+      matchesSubscription = isVipTier(subInfo.tier);
+    } else if (subscriptionFilter === 'vip') {
       matchesSubscription = subInfo.tier === 'vip';
+    } else if (subscriptionFilter === 'vip_multi') {
+      matchesSubscription = subInfo.tier === 'vip_multi';
+    } else if (subscriptionFilter === 'vip_chain') {
+      matchesSubscription = subInfo.tier === 'vip_chain';
     } else if (subscriptionFilter === 'pro') {
       matchesSubscription = subInfo.tier === 'pro';
     } else if (subscriptionFilter === 'free') {
@@ -244,7 +259,10 @@ export default function UserManagement() {
             onChange={(e) => setSubscriptionFilter(e.target.value)}
           >
             <option value="all">All Plans &amp; Tiers</option>
-            <option value="vip">VIP Tier</option>
+            <option value="vip_all">All VIP Plans (POS)</option>
+            <option value="vip">VIP Single</option>
+            <option value="vip_multi">VIP Multi</option>
+            <option value="vip_chain">VIP Chain</option>
             <option value="pro">PRO Tier</option>
             <option value="free">Free Tier</option>
             <option value="lifetime">Lifetime Access</option>
@@ -342,26 +360,26 @@ export default function UserManagement() {
                           fontSize: '0.76rem',
                           fontWeight: 800,
                           backgroundColor:
-                            subInfo.tier === 'vip'
-                              ? 'rgba(255, 140, 0, 0.12)'
+                            isVipTier(subInfo.tier)
+                              ? 'rgba(0, 137, 123, 0.12)'
                               : subInfo.tier === 'pro'
-                              ? 'rgba(0, 188, 212, 0.12)'
+                              ? 'rgba(251, 133, 0, 0.12)'
                               : 'rgba(100, 116, 139, 0.08)',
                           color:
                             subInfo.isExpired
                               ? '#DC2626'
-                              : subInfo.tier === 'vip'
-                              ? '#EA580C'
+                              : isVipTier(subInfo.tier)
+                              ? '#0F766E'
                               : subInfo.tier === 'pro'
-                              ? '#0891B2'
+                              ? '#EA580C'
                               : '#475569',
                           border:
                             subInfo.isExpired
                               ? '1px solid rgba(239, 68, 68, 0.2)'
-                              : subInfo.tier === 'vip'
-                              ? '1px solid rgba(255, 140, 0, 0.25)'
+                              : isVipTier(subInfo.tier)
+                              ? '1px solid rgba(0, 137, 123, 0.3)'
                               : subInfo.tier === 'pro'
-                              ? '1px solid rgba(0, 188, 212, 0.25)'
+                              ? '1px solid rgba(251, 133, 0, 0.25)'
                               : '1px solid rgba(100, 116, 139, 0.15)'
                         }}
                         title={
@@ -370,7 +388,7 @@ export default function UserManagement() {
                             : 'Permanent access'
                         }
                       >
-                        {subInfo.tier === 'vip' && (
+                        {isVipTier(subInfo.tier) && (
                           <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
                             <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z" />
                           </svg>

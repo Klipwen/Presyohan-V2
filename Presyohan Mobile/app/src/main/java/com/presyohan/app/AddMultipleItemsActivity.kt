@@ -668,7 +668,7 @@ class AddMultipleItemsActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     LoadingOverlayHelper.hide(loadingOverlay)
-                    Toast.makeText(this@AddMultipleItemsActivity, "Failed to save smart parse session: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@AddMultipleItemsActivity, UiErrorFormatter.toUserMessage(e, "Could not save session."), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -786,7 +786,7 @@ class AddMultipleItemsActivity : AppCompatActivity() {
                                 onParsingSuccess(parseResult, dbProds)
                             } catch (e: Exception) {
                                 LoadingOverlayHelper.hide(loadingOverlay)
-                                Toast.makeText(this@AddMultipleItemsActivity, "Failed to parse: ${e.message}", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(this@AddMultipleItemsActivity, UiErrorFormatter.toUserMessage(e, "Could not read items."), Toast.LENGTH_SHORT).show()
                             }
                         }
                     }
@@ -794,7 +794,7 @@ class AddMultipleItemsActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     LoadingOverlayHelper.hide(loadingOverlay)
-                    Toast.makeText(this@AddMultipleItemsActivity, "Failed to fetch database products: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@AddMultipleItemsActivity, UiErrorFormatter.toUserMessage(e, "Could not load store items."), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -976,7 +976,7 @@ class AddMultipleItemsActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     LoadingOverlayHelper.hide(loadingOverlay)
-                    Toast.makeText(this@AddMultipleItemsActivity, "Error parsing Excel: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@AddMultipleItemsActivity, UiErrorFormatter.toUserMessage(e, "Could not read Excel file."), Toast.LENGTH_SHORT).show()
                 }
             }
         }
@@ -1034,8 +1034,8 @@ class AddMultipleItemsActivity : AppCompatActivity() {
                     LoadingOverlayHelper.hide(loadingOverlay)
                     Toast.makeText(
                         this@AddMultipleItemsActivity,
-                        "Failed to parse pricelist text: ${e.message}",
-                        Toast.LENGTH_LONG
+                        UiErrorFormatter.toUserMessage(e, "Could not read pricelist."),
+                        Toast.LENGTH_SHORT
                     ).show()
                 }
             }
@@ -1279,7 +1279,7 @@ class AddMultipleItemsActivity : AppCompatActivity() {
             tempPhotoUri = uri
             cameraLauncher.launch(uri)
         } catch (e: Exception) {
-            Toast.makeText(this, "Error initializing camera: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Could not open camera.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1370,7 +1370,7 @@ class AddMultipleItemsActivity : AppCompatActivity() {
                 withContext(Dispatchers.Main) {
                     LoadingOverlayHelper.hide(loadingOverlay)
                     cleanupTempPhotoFile()
-                    Toast.makeText(this@AddMultipleItemsActivity, "Error processing image: ${e.message}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@AddMultipleItemsActivity, UiErrorFormatter.toUserMessage(e, "Could not process photo."), Toast.LENGTH_SHORT).show()
                 }
             }
         }

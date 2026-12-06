@@ -77,6 +77,7 @@ class ManageStoreActivity : AppCompatActivity() {
     private lateinit var toolImport: LinearLayout
     private lateinit var toolConvert: LinearLayout
     private lateinit var toolCopy: LinearLayout
+    private var btnUpgradeStoreSettings: View? = null
     private lateinit var toolAddStaff: LinearLayout
     private lateinit var toolEditStore: LinearLayout
     private lateinit var toolDeleteStore: LinearLayout
@@ -229,6 +230,19 @@ class ManageStoreActivity : AppCompatActivity() {
         toolImport = findViewById(R.id.toolImport)
         toolConvert = findViewById(R.id.toolConvert)
         toolCopy = findViewById(R.id.toolCopy)
+        btnUpgradeStoreSettings = findViewById(R.id.btnUpgradeStoreSettings)
+        btnUpgradeStoreSettings?.setOnClickListener {
+            val sId = storeId ?: return@setOnClickListener
+            PosUpgradeStoreDialogHelper.openUpgradeStoreFlow(
+                activity = this@ManageStoreActivity,
+                scope = lifecycleScope,
+                storeId = sId,
+                storeName = storeName ?: "Store",
+                branchName = branchName,
+                userRole = currentUserRole,
+                openSlotManagerEvenIfUpgraded = true
+            )
+        }
         toolAddStaff = findViewById(R.id.toolAddStaff)
         toolEditStore = findViewById(R.id.toolEditStore)
         toolDeleteStore = findViewById(R.id.toolDeleteStore)
@@ -570,7 +584,7 @@ class ManageStoreActivity : AppCompatActivity() {
                     setupPublicCheckbox()
                     tvStatStatus.text = "Private"
                 }
-                val isVip = tierInfo.id.equals("vip", ignoreCase = true) || tierInfo.categoriesPerStoreLimit >= 90000
+                val isVip = SubscriptionManager.isVipTier(tierInfo.id) || tierInfo.categoriesPerStoreLimit >= 90000
 
                 // 2. Fetch Category Count
                 val categories = SupabaseProvider.client.postgrest.rpc(
@@ -645,6 +659,7 @@ class ManageStoreActivity : AppCompatActivity() {
 
                 // Dynamically update the Delete Store button to Leave Store if there are multiple owners
                 val isUserOwner = currentUserRole.lowercase() == "owner"
+                btnUpgradeStoreSettings?.visibility = if (isUserOwner) View.VISIBLE else View.GONE
                 toolCopy.visibility = if (isUserOwner) View.VISIBLE else View.GONE
                 toolConvert.visibility = if (isUserOwner) View.VISIBLE else View.GONE
 

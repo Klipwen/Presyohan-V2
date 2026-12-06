@@ -811,6 +811,18 @@
                         android:orientation="vertical"
                         android:layout_marginTop="14dp">
 
+                        <!-- Upgrade Store Button -->
+                        <androidx.appcompat.widget.AppCompatButton
+                            android:id="@+id/btnUpgradeStoreSettings"
+                            android:layout_width="match_parent"
+                            android:layout_height="44dp"
+                            android:background="@drawable/bg_button_upgrade_store"
+                            android:text="Upgrade Store"
+                            android:textColor="@color/presyo_orange"
+                            android:textStyle="bold"
+                            android:textSize="15sp"
+                            android:layout_marginBottom="12dp" />
+
                         <!-- Clone Prices -->
                         <LinearLayout
                             android:id="@+id/toolCopy"

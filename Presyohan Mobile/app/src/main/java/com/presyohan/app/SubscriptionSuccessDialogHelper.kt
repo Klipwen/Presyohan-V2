@@ -17,7 +17,7 @@ object SubscriptionSuccessDialogHelper {
      * Uses the authentic Presyohan dialog aesthetic (matching dialog_export_complete.xml).
      * The dynamic message constructs text using live capacity limits from the Admin configuration.
      */
-    fun showProClaimSuccessDialog(
+    fun showTierClaimSuccessDialog(
         context: Context,
         tierInfo: SubscriptionTierInfo,
         onDone: () -> Unit
@@ -36,17 +36,22 @@ object SubscriptionSuccessDialogHelper {
         val tvMessage = view.findViewById<TextView>(R.id.textMessage)
         val btnDone = view.findViewById<AppCompatButton>(R.id.btnDone)
 
+        val isVip = SubscriptionManager.isVipTier(tierInfo.id)
+
         // 1. Title
         tvTitle.text = "${tierInfo.name} Activated!"
-        tvTitle.setTextColor(ContextCompat.getColor(context, R.color.presyo_orange))
+        tvTitle.setTextColor(
+            ContextCompat.getColor(context, if (isVip) R.color.presyo_teal else R.color.presyo_orange)
+        )
 
         // 2. Dynamic Message (100% Data-Driven from Supabase subscription_tiers)
-        val storesText = if (tierInfo.storeLimit >= 999999) "Unlimited stores" else "${tierInfo.storeLimit} stores"
+        val storesText = if (tierInfo.storeLimit >= 999999) "unlimited stores" else "${tierInfo.storeLimit} stores"
         val itemsText = if (tierInfo.itemsPerStoreLimit >= 999999) "unlimited items" else "${tierInfo.itemsPerStoreLimit} items per store"
         val aiText = if (tierInfo.aiQuotaDaily >= 999999) "unlimited daily AI parses" else "${tierInfo.aiQuotaDaily} daily AI parses"
+        val posText = if (tierInfo.hasPosAccess) ", plus ${SubscriptionManager.formatPosSlotsLabel(tierInfo.maxPosStores).lowercase()}" else ""
 
         val dynamicMessage = "You have successfully claimed the promotional ${tierInfo.name}. " +
-                "Enjoy $storesText, $itemsText, and $aiText."
+                "Enjoy $storesText, $itemsText, and $aiText$posText."
 
         tvMessage.text = dynamicMessage
         tvMessage.visibility = View.VISIBLE
@@ -63,5 +68,16 @@ object SubscriptionSuccessDialogHelper {
         }
 
         dialog.show()
+    }
+
+    /**
+     * Backwards-compatible wrapper for showing the promotional claim success dialog.
+     */
+    fun showProClaimSuccessDialog(
+        context: Context,
+        tierInfo: SubscriptionTierInfo,
+        onDone: () -> Unit
+    ) {
+        showTierClaimSuccessDialog(context, tierInfo, onDone)
     }
 }

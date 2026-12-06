@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.coordinatorlayout.widget.CoordinatorLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F4F6F9">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical">
+
+        <!-- Dedicated Search Mode Header Bar (Hidden until yellow Search FAB is tapped) -->
+        <LinearLayout
+            android:id="@+id/layoutSearchModeBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_header_rect_white"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:elevation="3dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/btnExitSearchMode"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:padding="5dp"
+                android:src="@drawable/icon_back"
+                app:tint="@color/presyo_darkblue"
+                android:contentDescription="Exit Search"
+                android:background="?attr/selectableItemBackgroundBorderless" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="40dp"
+                android:layout_weight="1"
+                android:layout_marginStart="6dp"
+                android:background="@drawable/bg_pos_product_card"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:paddingHorizontal="12dp">
+
+                <ImageView
+                    android:layout_width="16dp"
+                    android:layout_height="16dp"
+                    android:src="@drawable/icon_search"
+                    app:tint="#94A3B8"
+                    android:contentDescription="Search" />
+
+                <EditText
+                    android:id="@+id/etPosSearchQuery"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@null"
+                    android:hint="Search item, unit, category, or price..."
+                    android:textColor="@color/presyo_darkblue"
+                    android:textColorHint="#94A3B8"
+                    android:textSize="13.5sp"
+                    android:singleLine="true"
+                    android:imeOptions="actionSearch"
+                    android:layout_marginStart="8dp" />
+
+                <ImageView
+                    android:id="@+id/btnClearPosSearch"
+                    android:layout_width="24dp"
+                    android:layout_height="24dp"
+                    android:padding="4dp"
+                    android:src="@drawable/ic_close_gray"
+                    android:contentDescription="Clear Search"
+                    android:visibility="gone"
+                    android:background="?attr/selectableItemBackgroundBorderless" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Dynamic Category Horizontal Tabs (Full Untruncated Names, Reuses CategoryTabAdapter) -->
+        <androidx.recyclerview.widget.RecyclerView
+            android:id="@+id/rvPosCategoryTabs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/white"
+            android:clipToPadding="false"
+            android:elevation="1dp"
+            android:orientation="horizontal"
+            android:overScrollMode="never"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:scrollbars="none" />
+
+        <!-- Product Inventory List with Pull-to-Refresh -->
+        <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+            android:id="@+id/swipeRefreshPosItems"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvPosProducts"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:clipToPadding="false"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="12dp"
+                    android:paddingBottom="148dp" />
+
+                <LinearLayout
+                    android:id="@+id/layoutItemsEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="24dp"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/ivItemsEmptyIcon"
+                        android:layout_width="44dp"
+                        android:layout_height="44dp"
+                        android:src="@drawable/icon_search"
+                        app:tint="#CBD5E1"
+                        android:layout_marginBottom="10dp"
+                        android:contentDescription="Empty"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/tvItemsEmptyTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="No products found"
+                        android:textColor="@color/presyo_darkblue"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvItemsEmptySubtitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Tap + to add an item or clear active filters."
+                        android:textColor="#94A3B8"
+                        android:textSize="12sp"
+                        android:gravity="center"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+            </FrameLayout>
+        </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
+
+        <!-- Docked Active Counter Basket Bar (Shown only when basket has items) -->
+        <LinearLayout
+            android:id="@+id/layoutCartBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_header_rect_white"
+            android:elevation="8dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="10dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="8dp">
+
+                <TextView
+                    android:id="@+id/tvCartBarCount"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="0 items in basket"
+                    android:textColor="#64748B"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCartBarTotal"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="₱ 0.00"
+                    android:textColor="@color/presyo_orange"
+                    android:textSize="17sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnCartBarHold"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:background="@drawable/bg_pos_btn_delete"
+                android:stateListAnimator="@null"
+                android:text="Hold"
+                android:textAllCaps="false"
+                android:textColor="@color/presyo_teal"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:paddingHorizontal="14dp"
+                android:layout_marginEnd="6dp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnCartBarCheckout"
+                android:layout_width="wrap_content"
+                android:layout_height="38dp"
+                android:background="@drawable/button_round"
+                android:backgroundTint="@color/presyo_orange"
+                android:stateListAnimator="@null"
+                android:text="Checkout"
+                android:textAllCaps="false"
+                android:textColor="@color/white"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:paddingHorizontal="16dp" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <!-- Exact Dual Stacked FABs Matching Standard HomeActivity -->
+    <LinearLayout
+        android:id="@+id/layoutDualFabs"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|end"
+        android:layout_marginEnd="18dp"
+        android:layout_marginBottom="16dp"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:orientation="vertical"
+        android:gravity="end">
+
+        <!-- Orange Add Item FAB (Owners & Managers Only) -->
+        <ImageButton
+            android:id="@+id/btnPosAddFab"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="4dp"
+            android:layout_marginBottom="6dp"
+            android:background="@drawable/button_round_orange"
+            android:contentDescription="Add Item"
+            android:elevation="4dp"
+            android:padding="9dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_plus_white"
+            android:visibility="gone" />
+
+        <!-- Yellow Presyohan Search FAB -->
+        <ImageButton
+            android:id="@+id/btnPosSearchFab"
+            android:layout_width="80dp"
+            android:layout_height="80dp"
+            android:background="@android:color/transparent"
+            android:contentDescription="Search Items"
+            android:elevation="12dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/button_search_item" />
+    </LinearLayout>
+
+</androidx.coordinatorlayout.widget.CoordinatorLayout>

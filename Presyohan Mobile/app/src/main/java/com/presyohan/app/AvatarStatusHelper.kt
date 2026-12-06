@@ -24,13 +24,13 @@ object AvatarStatusHelper {
 
         val sanitizedTier = tierId?.lowercase()?.trim() ?: "free"
 
-        when (sanitizedTier) {
-            "vip" -> {
+        when {
+            SubscriptionManager.isVipTier(sanitizedTier) -> {
                 container.setBackgroundResource(R.drawable.bg_avatar_status_vip)
                 container.alpha = 1.0f
                 startVipGlowAnimation(container)
             }
-            "pro" -> {
+            sanitizedTier == "pro" -> {
                 container.setBackgroundResource(R.drawable.bg_avatar_status_pro)
                 container.alpha = 1.0f
                 container.background?.alpha = 255

@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Reusable Standalone POS Bottom Navigation Bar -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/bottomNavBar"
+    android:layout_width="match_parent"
+    android:layout_height="80dp"
+    android:background="@drawable/bg_nav_bar"
+    android:elevation="14dp"
+    android:orientation="horizontal"
+    android:gravity="center"
+    android:paddingTop="10dp"
+    android:paddingBottom="14dp"
+    android:paddingHorizontal="8dp">
+
+    <!-- 1. Home Tab -->
+    <LinearLayout
+        android:id="@+id/tabHome"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackgroundBorderless">
+
+        <ImageView
+            android:id="@+id/ivNavHome"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:src="@drawable/navicon_home"
+            app:tint="@color/presyo_orange"
+            android:contentDescription="Home" />
+    </LinearLayout>
+
+    <!-- 2. Items Tab -->
+    <LinearLayout
+        android:id="@+id/tabItems"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackgroundBorderless">
+
+        <ImageView
+            android:id="@+id/ivNavItems"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:src="@drawable/navicon_items"
+            app:tint="#94A3B8"
+            android:contentDescription="Items" />
+    </LinearLayout>
+
+    <!-- 3. Lista Tab -->
+    <LinearLayout
+        android:id="@+id/tabLista"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackgroundBorderless">
+
+        <ImageView
+            android:id="@+id/ivNavLista"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:src="@drawable/navicon_lista"
+            app:tint="#94A3B8"
+            android:contentDescription="Lista" />
+    </LinearLayout>
+
+    <!-- 4. Transactions Tab -->
+    <LinearLayout
+        android:id="@+id/tabTransactions"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackgroundBorderless">
+
+        <ImageView
+            android:id="@+id/ivNavTransactions"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:src="@drawable/navicon_transactions"
+            app:tint="#94A3B8"
+            android:contentDescription="Transactions" />
+    </LinearLayout>
+
+    <!-- 5. Settings Tab -->
+    <LinearLayout
+        android:id="@+id/tabSettings"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackgroundBorderless">
+
+        <ImageView
+            android:id="@+id/ivNavSettings"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:src="@drawable/navicon_settings"
+            app:tint="#94A3B8"
+            android:contentDescription="Settings" />
+    </LinearLayout>
+
+</LinearLayout>

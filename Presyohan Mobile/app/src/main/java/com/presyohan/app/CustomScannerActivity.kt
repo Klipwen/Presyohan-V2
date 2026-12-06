@@ -84,7 +84,7 @@ class CustomScannerActivity : Activity() {
             }
         } catch (e: Exception) {
             e.printStackTrace()
-            Toast.makeText(this, "Error processing image: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Could not scan image.", Toast.LENGTH_SHORT).show()
         }
     }
 

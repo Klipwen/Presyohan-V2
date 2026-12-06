@@ -24,7 +24,7 @@ class CategoryTabAdapter(
 
     private fun updateSelectedIndex() {
         val current = selectedCategory?.trim()
-        if (current.isNullOrEmpty() || current.equals("ALL ITEMS", ignoreCase = true) || current.equals("PRICELIST", ignoreCase = true)) {
+        if (current.isNullOrEmpty() || current.equals("ALL", ignoreCase = true) || current.equals("ALL ITEMS", ignoreCase = true) || current.equals("PRICELIST", ignoreCase = true)) {
             selectedIndex = 0
         } else {
             val idx = categories.indexOfFirst { it.equals(current, ignoreCase = true) }
@@ -45,7 +45,7 @@ class CategoryTabAdapter(
     }
 
     override fun onBindViewHolder(holder: CategoryTabViewHolder, position: Int) {
-        val categoryName = categories[position]
+        val categoryName = categories[position].replace(Regex("\\s+"), " ").trim()
         val isSelected = position == selectedIndex
 
         holder.tabTitle.text = categoryName.uppercase()

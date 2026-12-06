@@ -2,8 +2,8 @@
 
 **Project:** Presyohan Mobile & Supabase Backend  
 **File Location:** `tempfiles/Phase 1 playstore readines and Subscription implementation plan/Phase_1_Execution_Progress_Tracker.md`  
-**Last Updated:** October 8, 2026  
-**Status:** In Progress 🟡  
+**Last Updated:** December 6, 2026  
+**Status:** Phase 1 Live ✅ | Sequence: Stage 1 (Admin 5-Tier) → Stage 2 (Phase 2 POS) → Stage 3 (Sprint 6 Play Billing) 🟡  
 
 ---
 
@@ -15,8 +15,10 @@
 | **Sprint 2: Customer Search-First UX & Onboarding** | 6 | 6 | ✅ Completed |
 | **Sprint 3: 100% Dynamic Subscription Engine & Admin Tiering** | 7 | 7 | ✅ Completed |
 | **Sprint 4: Phase 1 Promotional Claim Engine & UI Streamlining** | 4 | 4 | ✅ Completed |
-| **Sprint 5: Production Build, Keystore & Closed Beta Release** | 6 | 5 | 🟡 In Progress |
-| **Total** | **28** | **27** | **96% Completed** |
+| **Sprint 5: Production Build, Keystore & Play Store Launch** | 6 | 6 | ✅ Completed |
+| **Stage 1 (Pre-POS): Web Admin & DB 5-Tier Setup (`max_pos_stores`)** | 3 | 3 | ✅ Implemented (Run SQL + Live QA) |
+| **Stage 3 (Sprint 6): Direct Google Play Billing Monetization (GoTyme)** | 6 | 0 | 📋 After Phase 2 POS |
+| **Total** | **37** | **31** | **84% Completed** |
 
 ---
 
@@ -128,22 +130,22 @@
 
 - [x] **Task 4.1: Central Subscription Configuration & 1-Action Switch Architecture**
   - **Target Location:** [`SubscriptionConfig.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionConfig.kt)
-  - **Details:** Created `SubscriptionConfig.kt` declaring `BILLING_MODE = BillingMode.PROMO_CLAIM_FREE`, `IS_VIP_VISIBLE = false`, and clean 1-action toggle for future Google Play Billing integration.
+  - **Details:** Declared `BILLING_MODE = BillingMode.PROMO_CLAIM_FREE`, `IS_VIP_VISIBLE = true` (VIP unhidden and enabled), and clean 1-action toggle for future Google Play Billing integration.
   - **Status:** ✅ Completed
 
-- [x] **Task 4.2: Realistic 2.5-Second Claim Flow & Supabase Activation**
+- [x] **Task 4.2: Realistic 2.5-Second Claim Flow & Supabase Activation (PRO & VIP)**
   - **Target Location:** [`SubscriptionManager.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionManager.kt), [`SubscriptionPaywallDialog.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionPaywallDialog.kt), [`SubscriptionPaywallActivity.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionPaywallActivity.kt), [`SubscriptionStatusActivity.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionStatusActivity.kt)
-  - **Details:** Replaced web checkout redirect with `claimPromotionalProTier()` on mobile. Added 2.5s realistic loading overlay and synchronized promotional expiry timestamp with live Admin settings.
+  - **Details:** Replaced web checkout redirect with unified `claimPromotionalTier(context, tierId)` on mobile for **both PRO and VIP** (disconnected VIP redirection to the website PayMongo payment gateway). Added 2.5s realistic loading overlay and synchronized promotional expiry timestamp (`promo_end_at` if in the future, else +30 days) with `subscription_auto_renew = false`.
   - **Status:** ✅ Completed
 
-- [x] **Task 4.3: Custom Presyohan Success Dialog with Dynamic Quotas**
+- [x] **Task 4.3: Custom Presyohan Success Dialog with Dynamic Quotas (PRO & VIP)**
   - **Target Location:** [`SubscriptionSuccessDialogHelper.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionSuccessDialogHelper.kt)
-  - **Details:** Built bespoke subscription success dialog matching the `dialog_export_complete.xml` template with Presyohan logo, checkmark, Balsamiq Sans title (`"PRO Tier Activated!"`), Radio Canada Big dynamic message (`"You have successfully claimed the promotional PRO Tier. Enjoy ${proTier.storeLimit} stores, ${proTier.itemsPerStoreLimit} items per store, and ${proTier.aiQuotaDaily} daily AI parses."`), and Market Cyan `[ Done ]` button.
+  - **Details:** Built bespoke subscription success dialog (`showTierClaimSuccessDialog`) matching the `dialog_export_complete.xml` template with Presyohan logo, checkmark, Balsamiq Sans title (`"${tier.name} Activated!"`, themed Warm Tangerine for PRO and Market Cyan for VIP), Radio Canada Big dynamic message pulling live quotas, and Market Cyan `[ Done ]` button.
   - **Status:** ✅ Completed
 
-- [x] **Task 4.4: Paywall & Plans Screen UI Polish (Hide VIP & Pill Tabs)**
-  - **Target Location:** [`SubscriptionPaywallDialog.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionPaywallDialog.kt), [`SubscriptionPaywallActivity.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionPaywallActivity.kt), [`activity_subscription_paywall.xml`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/res/layout/activity_subscription_paywall.xml), [`SubscriptionStatusActivity.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionStatusActivity.kt)
-  - **Details:** Hid top pill tab container in paywall screen, centered the single PRO hero card, hid the VIP plan card from Subscriptions & Plans screen, and updated active PRO buttons to show `[ CURRENT PLAN ]`.
+- [x] **Task 4.4: Paywall & Plans Screen UI (Unhide VIP & Enable Pill Tabs)**
+  - **Target Location:** [`SubscriptionPaywallDialog.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionPaywallDialog.kt), [`SubscriptionPaywallActivity.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionPaywallActivity.kt), [`activity_subscription_paywall.xml`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/res/layout/activity_subscription_paywall.xml), [`SubscriptionStatusActivity.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionStatusActivity.kt), [`activity_subscription_status.xml`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/res/layout/activity_subscription_status.xml)
+  - **Details:** Enabled top pill tab container in paywall screen (PRO & VIP tabs), interactive 2-card carousel with scaling & peek, unhid the VIP plan card and VIP feature bullets in Subscriptions & Plans screen, and enabled "UPGRADE TO VIP" buttons.
   - **Status:** ✅ Completed
 
 ---
@@ -175,10 +177,65 @@
   - **Details:** Prepared complete store listing metadata copy (Short Description, Full Description, App Content answers, Data Safety form declarations, and test reviewer credentials).
   - **Status:** ✅ Completed
 
-- [ ] **Task 5.6: Closed Testing Track & 14-Tester Setup**
-  - **Target Location:** Google Play Console Closed Testing
-  - **Details:** Create closed testing release track, upload `.aab`, invite 14 opt-in tester Gmail accounts, and manage the mandatory 14 consecutive days testing window.
-  - **Status:** 📋 Ready for Implementation
+- [x] **Task 5.6: Closed Testing Track & Production Launch**
+  - **Target Location:** Google Play Console (`com.presyohan.app`)
+  - **Details:** Completed closed testing and launched Presyohan live to **Production** (0 policy tasks).
+  - **Status:** ✅ Completed
+
+---
+
+### 🧩 Stage 1 (Next Up): Web Admin & DB 5-Tier Foundation (Editable `max_pos_stores`)
+
+- [x] **Task S1.1: Supabase 5-Tier & Per-Store POS Slot Migration**
+  - **Target Location:** [`20261206_000000_add_five_tiers_and_pos_store_slots.sql`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/supabase/migrations/20261206_000000_add_five_tiers_and_pos_store_slots.sql)
+  - **Details:** Added `max_pos_stores` on `subscription_tiers`, `is_pos_upgraded` + `pos_upgraded_at` on `stores`, seeded `vip_multi` & `vip_chain`, added live POS slot reconciliation triggers, updated `override_subscription_tier` / `create_store` / `process_subscription_payment_success`, and added `toggle_store_pos_upgrade` & `get_owner_pos_slot_summary` RPCs.
+  - **Status:** ✅ Implemented *(Run SQL in Supabase SQL Editor)*
+
+- [x] **Task S1.2: Web Admin 5-Tier Editor & Override Modal Update**
+  - **Target Location:** [`SubscriptionManagement.jsx`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Website/frontend/src/components/admin/SubscriptionManagement.jsx), [`SubscriptionOverrideModal.jsx`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Website/frontend/src/components/admin/SubscriptionOverrideModal.jsx), [`UserManagement.jsx`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Website/frontend/src/components/admin/UserManagement.jsx), [`AnalyticsOverview.jsx`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Website/frontend/src/components/admin/AnalyticsOverview.jsx)
+  - **Details:** Added all 5 tiers (`free`, `pro`, `vip`, `vip_multi`, `vip_chain`), dynamic `max_pos_stores` number editor + quick presets (0, 1, 3, 5, 10, Unlimited), 5-tier mobile live preview, 5-tier override modal, POS slot badges, and 4-tier MRR calc. Verified via Vite production build (0 errors).
+  - **Status:** ✅ Completed
+
+- [x] **Task S1.3: Mobile 5-Tier Reader & Stage 1 Build Verification**
+  - **Target Location:** [`SubscriptionManager.kt`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Mobile/app/src/main/java/com/presyohan/app/SubscriptionManager.kt) + 12 Kotlin tier consumers
+  - **Details:** Added `TIER_VIP_MULTI`, `TIER_VIP_CHAIN`, `maxPosStores`, `isVipTier()`, `fetchOwnerPosSlotSummary()`, `toggleStorePosUpgrade()`, and updated all VIP checks across UI/helpers. Verified via forced `:app:compileDebugKotlin --rerun` (`BUILD SUCCESSFUL`, 0 errors).
+  - **Status:** ✅ Completed *(Ready for live Admin → Mobile QA check)*
+
+> **Stage 2 (After Stage 1 QA Passes):** Complete and carefully test the full POS System in [`Phase_2_Execution_Progress_Tracker.md`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/tempfiles/Phase%202%20plan%20The%20POS%20system/Phase_2_Execution_Progress_Tracker.md) using Free/Admin Overrides. *(Optional parallel prep: bind GoTyme SWIFT + W-8BEN in Play Console during Stages 1–2.)*
+
+---
+
+### 💳 Stage 3 (Sprint 6 — After Phase 2 POS QA): Direct Google Play Billing Monetization
+
+- [ ] **Task 6.1: Play Console Payout (GoTyme SWIFT), W-8BEN & 4 Subscription SKUs**
+  - **Target Location:** Google Play Console (`SpennyWise`)
+  - **Details:** Verify GoTyme Bank (`GOTYPHM2XXX`, everyday account) + W-8BEN + 15% fee tier; create `presyohan_pro`, `presyohan_vip`, `presyohan_vip_multi` (uses Admin `max_pos_stores`), and `presyohan_vip_chain` (Monthly + Yearly base plans & offers); add License Testers.
+  - **Status:** 📋 After Phase 2 POS
+
+- [ ] **Task 6.2: Supabase Billing Migration (Play Fields, Sync RPC & RLS Lock)**
+  - **Target Location:** `supabase/migrations/` (new migration)
+  - **Details:** Add `subscription_source`, `subscription_status`, Play IDs/tokens, `sync_google_play_subscription()` RPC (protects `admin_override`), and block direct client tier writes.
+  - **Status:** 📋 After Phase 2 POS
+
+- [ ] **Task 6.3: Supabase Edge Functions (Verify, RTDN Webhook & Auto-Price Sync)**
+  - **Target Location:** `supabase/functions/verify-google-play-subscription/`, `google-play-rtdn-webhook/`, `sync-play-store-pricing/`
+  - **Details:** Verify purchases via Android Publisher API v3 + acknowledge within 3 days; handle Google Cloud Pub/Sub RTDN events; push Web Admin price edits straight to Google Play via API.
+  - **Status:** 📋 After Phase 2 POS
+
+- [ ] **Task 6.4: Android Google Play Billing (`billing-ktx:9.0.0`) & Paywall Cutover**
+  - **Target Location:** `build.gradle.kts`, `GooglePlayBillingManager.kt`, `SubscriptionConfig.kt`, `SubscriptionPaywallActivity.kt`, `SubscriptionPaywallDialog.kt`, `SubscriptionStatusActivity.kt`
+  - **Details:** Add Billing 9.0+ for all 4 paid SKUs (including `[ Upgrade Store ]` VIP tiers), display live Play prices + Monthly/Yearly toggle, remove `openWebCheckout()` fallback, add Restore Purchases, and route Google Play Cancel to Play Store Subscriptions.
+  - **Status:** 📋 After Phase 2 POS
+
+- [ ] **Task 6.5: Web Admin Billing Sync (Auto-Price Sync & Override Protection)**
+  - **Target Location:** [`SubscriptionManagement.jsx`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Website/frontend/src/components/admin/SubscriptionManagement.jsx), [`SubscriptionOverrideModal.jsx`](file:///c:/Users/Gee%20Caliph/Desktop/Programming/System/Presyohan/Presyohan-V2/Presyohan%20Website/frontend/src/components/admin/SubscriptionOverrideModal.jsx)
+  - **Details:** Wire Play SKU/Offer mapping + trigger `sync-play-store-pricing` on price save, and tag manual grants as `subscription_source = 'admin_override'`.
+  - **Status:** 📋 After Phase 2 POS
+
+- [ ] **Task 6.6: License Tester QA (Internal Track) & Production Rollout**
+  - **Target Location:** Google Play Console Internal Testing → Production
+  - **Details:** Test purchase, 5-min renewal, Play cancel, tier upgrades (`pro → vip → vip_multi → vip_chain`), Admin→Play price sync, reinstall restore, and Admin Override safety before Production rollout.
+  - **Status:** 📋 After Phase 2 POS
 
 ---
 
@@ -210,6 +267,10 @@
 | 2026-10-08 15:16 | **Task 5.4** | Created and deployed bespoke Privacy Policy (`/privacy`) and Account Deletion (`/delete-account`) landing pages | `PrivacyPolicyPage.jsx`, `PrivacyPolicy.css`, `main.jsx`, `Footer.jsx` | ✅ Completed | Vite Production Build (0 errors) |
 | 2026-10-08 15:18 | **Task 5.5** | Formatted complete Google Play Store listing metadata, Data Safety responses, and submission guide | `Google_Play_Store_Submission_Guide.md` | ✅ Completed | Documentation Audit |
 | 2026-10-08 15:37 | **Task 5.3** | Built production-ready, R8-minified, resource-shrunk signed Android App Bundle (`app-release.aab`, 10.6 MB) | `app-release.aab`, `proguard-rules.pro`, `item_store.xml` | ✅ Completed | `./gradlew bundleRelease` (Exit Code 0) |
+| 2026-12-03 21:00 | **Task 4.2 / 4.3** | Disconnected VIP plan redirection to website payment gateway (`/checkout`) and unified VIP to use the exact same in-app 2.5s promotional claim flow & success dialog as PRO (`claimPromotionalTier`, `showTierClaimSuccessDialog`) | `SubscriptionManager.kt`, `SubscriptionSuccessDialogHelper.kt`, `SubscriptionPaywallDialog.kt`, `SubscriptionPaywallActivity.kt`, `Phase_1_Implementation_Plan.md`, `Phase_1_Execution_Progress_Tracker.md` | ✅ Completed | `:app:compileDebugKotlin` (BUILD SUCCESSFUL, 0 errors) |
+| 2026-12-05 22:08 | **Sprint 5 / 6 Plan** | Marked Production launch complete, added Sprint 6 Direct Google Play Billing (GoTyme SWIFT, Billing 9.0+, Supabase RTDN), added Admin→Play Auto-Price Sync (`sync-play-store-pricing`), and aligned all 4 paid SKUs (`pro`, `vip`, `vip_multi`, `vip_chain`) with Phase 2 POS | `Phase_1_Implementation_Plan.md`, `Phase_1_Execution_Progress_Tracker.md` | ✅ Completed | Plan Audit (No Code Changes) |
+| 2026-12-06 11:48 | **Master Sequence** | Locked 3-Stage execution order (Stage 1: Web Admin + DB 5-Tier with editable `max_pos_stores` & `is_pos_upgraded` → Stage 2: Full Phase 2 POS Build & QA → Stage 3: Google Play Billing Cutover) across Phase 1 & Phase 2 docs | `Phase_1_Implementation_Plan.md`, `Phase_1_Execution_Progress_Tracker.md`, `Phase_2_Premium_Store_POS_Implementation_Plan.md`, `Phase_2_Execution_Progress_Tracker.md` | ✅ Completed | Plan Sync (No Code Changes) |
+| 2026-12-06 12:34 | **Stage 1 (S1.1–S1.3)** | Implemented 5-tier VIP architecture (`free`, `pro`, `vip`, `vip_multi`, `vip_chain`), editable `max_pos_stores`, per-store `is_pos_upgraded` RPCs/triggers, Web Admin 5-tier editor/preview/override modal, and full Mobile 5-tier Kotlin support | `20261206_000000_add_five_tiers_and_pos_store_slots.sql`, `SubscriptionManagement.jsx`, `SubscriptionOverrideModal.jsx`, `UserManagement.jsx`, `AnalyticsOverview.jsx`, `SubscriptionManager.kt` (+12 Kotlin files) | ✅ Completed | Vite Build (`3.38s`) & `:app:compileDebugKotlin --rerun` (`BUILD SUCCESSFUL`) |
 
 ---
 

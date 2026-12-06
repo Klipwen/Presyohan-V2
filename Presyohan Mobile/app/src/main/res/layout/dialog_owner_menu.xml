@@ -666,6 +666,18 @@
         android:orientation="vertical"
         android:gravity="center">
 
+        <!-- Upgrade Store Button -->
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnUpgradeStore"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_button_upgrade_store"
+            android:text="Upgrade Store"
+            android:textColor="@color/presyo_orange"
+            android:textStyle="bold"
+            android:textSize="15sp"
+            android:layout_marginBottom="10dp" />
+
         <!-- DONE Button -->
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnDone"

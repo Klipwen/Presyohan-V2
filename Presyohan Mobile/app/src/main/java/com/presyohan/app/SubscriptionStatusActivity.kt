@@ -142,11 +142,24 @@ class SubscriptionStatusActivity : AppCompatActivity() {
         }
 
         btnSelectVip.setOnClickListener {
-            if (currentDetails.tierId == "vip") {
-                Toast.makeText(this, "You are currently on the VIP Plan.", Toast.LENGTH_SHORT).show()
-            } else {
-                SubscriptionPaywallDialog.show(this, "vip") {
-                    loadSubscriptionData(showShimmer = false)
+            when (currentDetails.tierId) {
+                "vip" -> {
+                    SubscriptionPaywallDialog.show(this, "vip_multi") {
+                        loadSubscriptionData(showShimmer = false)
+                    }
+                }
+                "vip_multi" -> {
+                    SubscriptionPaywallDialog.show(this, "vip_chain") {
+                        loadSubscriptionData(showShimmer = false)
+                    }
+                }
+                "vip_chain" -> {
+                    Toast.makeText(this, "You are currently on ${currentDetails.tierInfo.name}.", Toast.LENGTH_SHORT).show()
+                }
+                else -> {
+                    SubscriptionPaywallDialog.show(this, "vip") {
+                        loadSubscriptionData(showShimmer = false)
+                    }
                 }
             }
         }
@@ -370,14 +383,32 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 btnSelectVip.setBackgroundResource(R.drawable.bg_button_rect_teal)
                 btnSelectVip.setTextColor(Color.WHITE)
             }
-            "vip" -> {
+            "vip", "vip_multi", "vip_chain" -> {
                 imgActiveTierIcon.visibility = View.VISIBLE
                 imgActiveTierIcon.setImageResource(R.drawable.icon_vip)
                 imgActiveTierIcon.clearColorFilter()
                 params?.marginStart = (12 * resources.displayMetrics.density).toInt()
                 tvActiveTierName.setTextColor(ContextCompat.getColor(this, R.color.presyo_teal))
 
-                btnActiveUpgradeAction.visibility = View.GONE
+                val nextVipTarget = when (details.tierId) {
+                    "vip" -> "vip_multi"
+                    "vip_multi" -> "vip_chain"
+                    else -> null
+                }
+                if (nextVipTarget != null && SubscriptionConfig.IS_VIP_VISIBLE) {
+                    val nextVipInfo = SubscriptionManager.getTierInfo(nextVipTarget)
+                    btnActiveUpgradeAction.visibility = View.VISIBLE
+                    btnActiveUpgradeAction.text = "UPGRADE TO ${nextVipInfo.name.uppercase()}"
+                    btnActiveUpgradeAction.setBackgroundResource(R.drawable.bg_button_rect_teal)
+                    btnActiveUpgradeAction.setTextColor(Color.WHITE)
+                    btnActiveUpgradeAction.setOnClickListener {
+                        SubscriptionPaywallDialog.show(this, nextVipTarget) {
+                            loadSubscriptionData(showShimmer = false)
+                        }
+                    }
+                } else {
+                    btnActiveUpgradeAction.visibility = View.GONE
+                }
                 btnActiveCancelAction.visibility = View.VISIBLE
                 btnActiveCancelAction.text = "CANCEL SUBSCRIPTION"
                 btnActiveCancelAction.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
@@ -396,10 +427,18 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 btnSelectPro.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
                 btnSelectPro.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
 
-                btnSelectVip.isEnabled = false
-                btnSelectVip.text = "CURRENT PLAN"
-                btnSelectVip.setBackgroundResource(R.drawable.bg_button_rect_outline_teal)
-                btnSelectVip.setTextColor(ContextCompat.getColor(this, R.color.presyo_teal))
+                if (nextVipTarget != null && SubscriptionConfig.IS_VIP_VISIBLE) {
+                    val nextVipInfo = SubscriptionManager.getTierInfo(nextVipTarget)
+                    btnSelectVip.isEnabled = true
+                    btnSelectVip.text = "UPGRADE TO ${nextVipInfo.name.uppercase()} (${nextVipInfo.effectivePriceText}/MO)"
+                    btnSelectVip.setBackgroundResource(R.drawable.bg_button_rect_teal)
+                    btnSelectVip.setTextColor(Color.WHITE)
+                } else {
+                    btnSelectVip.isEnabled = false
+                    btnSelectVip.text = "CURRENT PLAN"
+                    btnSelectVip.setBackgroundResource(R.drawable.bg_button_rect_outline_teal)
+                    btnSelectVip.setTextColor(ContextCompat.getColor(this, R.color.presyo_teal))
+                }
             }
             else -> { // Free
                 imgActiveTierIcon.visibility = View.GONE
@@ -447,7 +486,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
         container.removeAllViews()
 
         val info = SubscriptionManager.getTierInfo(tierId)
-        val isVip = tierId == "vip"
+        val isVip = SubscriptionManager.isVipTier(tierId)
         val isPro = tierId == "pro"
         val tierLabelColor = if (isVip) {
             ContextCompat.getColor(this, R.color.presyo_teal)
@@ -625,7 +664,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             }
 
             // 1. Owned Stores
-            val isStoreUnlimited = tier.storeLimit >= 999999 || tier.id.equals("vip", ignoreCase = true)
+            val isStoreUnlimited = tier.storeLimit >= 999999 || SubscriptionManager.isVipTier(tier.id)
             if (isStoreUnlimited) {
                 tvStatStoresVal.text = "$ownedStoresCount / Unlimited"
                 progressStores.progress = 100
@@ -636,7 +675,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             }
 
             // 2. Items per Store
-            val isItemsUnlimited = tier.itemsPerStoreLimit >= 999999 || tier.id.equals("vip", ignoreCase = true)
+            val isItemsUnlimited = tier.itemsPerStoreLimit >= 999999 || SubscriptionManager.isVipTier(tier.id)
             if (isItemsUnlimited) {
                 tvStatItemsVal.text = "$maxItemsInAStore / Unlimited"
                 progressItems.progress = 100
@@ -647,7 +686,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             }
 
             // 3. Staff Members per Store
-            val isMembersUnlimited = tier.membersPerStoreLimit >= 999999 || tier.id.equals("vip", ignoreCase = true)
+            val isMembersUnlimited = tier.membersPerStoreLimit >= 999999 || SubscriptionManager.isVipTier(tier.id)
             if (isMembersUnlimited) {
                 tvStatMembersVal.text = "$maxStaffInAStore / Unlimited"
                 progressMembers.progress = 100
@@ -658,7 +697,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             }
 
             // 4. Daily AI Parser Quota
-            val isAiUnlimited = tier.aiQuotaDaily >= 999999 || tier.id.equals("vip", ignoreCase = true)
+            val isAiUnlimited = tier.aiQuotaDaily >= 999999
             if (isAiUnlimited) {
                 val usedAi = SubscriptionManager.getDailyUsage(this, uid, SubscriptionManager.DailyQuotaType.AI_PARSE)
                 tvStatAiVal.text = "$usedAi / Unlimited"
@@ -671,7 +710,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             }
 
             // 5. Photo Scans Quota
-            val isPhotoUnlimited = tier.photoScansQuotaDaily >= 999999 || tier.id.equals("vip", ignoreCase = true)
+            val isPhotoUnlimited = tier.photoScansQuotaDaily >= 999999
             if (isPhotoUnlimited) {
                 val usedPhoto = SubscriptionManager.getDailyUsage(this, uid, SubscriptionManager.DailyQuotaType.PHOTO_SCAN)
                 tvStatPhotoVal.text = "$usedPhoto / Unlimited"
@@ -684,7 +723,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             }
 
             // 6. Daily Internet Search Quota
-            val isSearchUnlimited = tier.internetSearchQuota >= 999999 || tier.id.equals("vip", ignoreCase = true)
+            val isSearchUnlimited = tier.internetSearchQuota >= 999999 || SubscriptionManager.isVipTier(tier.id)
             if (isSearchUnlimited) {
                 val usedSearch = SubscriptionManager.getDailyUsage(this, uid, SubscriptionManager.DailyQuotaType.INTERNET_SEARCH)
                 tvStatSearchVal.text = "$usedSearch / Unlimited"

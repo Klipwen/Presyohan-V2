@@ -1,0 +1,691 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/swipeRefreshPosHome"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F4F6F9">
+
+    <androidx.core.widget.NestedScrollView
+        android:id="@+id/scrollViewHomeContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true"
+        android:clipToPadding="false"
+        android:paddingBottom="84dp">
+
+        <LinearLayout
+            android:id="@+id/layoutHomeRootContainer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <!-- Warm #FFF5DA Top Backdrop Wrapping Scrollable Stores Row & Retractable Hero Card -->
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/layoutHeroBackdropWrapper"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <View
+                    android:id="@+id/viewHeroBackdrop"
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_marginBottom="28dp"
+                    android:background="#FFF5DA"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="@id/layoutHeroForeground"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent" />
+
+                <LinearLayout
+                    android:id="@+id/layoutHeroForeground"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="16dp"
+                    android:paddingTop="10dp"
+                    android:paddingBottom="10dp"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintEnd_toEndOf="parent">
+
+                    <!-- Scrollable Back to Stores & Standard View Row (Part of Main Content) -->
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:layout_marginBottom="8dp">
+
+                        <LinearLayout
+                            android:id="@+id/btnBackToStores"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:clickable="true"
+                            android:focusable="true"
+                            android:background="?attr/selectableItemBackground"
+                            android:paddingVertical="4dp"
+                            android:paddingEnd="8dp">
+
+                            <ImageView
+                                android:layout_width="16dp"
+                                android:layout_height="16dp"
+                                android:src="@drawable/icon_back"
+                                app:tint="@color/presyo_orange"
+                                android:contentDescription="Back" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Stores"
+                                android:textColor="@color/presyo_orange"
+                                android:textSize="14sp"
+                                android:textStyle="bold"
+                                android:layout_marginStart="4dp" />
+                        </LinearLayout>
+
+                        <View
+                            android:layout_width="0dp"
+                            android:layout_height="1dp"
+                            android:layout_weight="1" />
+
+                        <LinearLayout
+                            android:id="@+id/btnTempStandardHome"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:background="@drawable/bg_pos_temp_badge"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:paddingHorizontal="10dp"
+                            android:paddingVertical="5dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <ImageView
+                                android:layout_width="14dp"
+                                android:layout_height="14dp"
+                                android:src="@drawable/icon_store"
+                                app:tint="@color/presyo_teal"
+                                android:contentDescription="Store Icon" />
+
+                            <TextView
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Standard View"
+                                android:textColor="#334155"
+                                android:textSize="11sp"
+                                android:textStyle="bold"
+                                android:layout_marginStart="5dp" />
+                        </LinearLayout>
+                    </LinearLayout>
+
+                    <!-- Unsynced Offline Orders Banner (Shown only when offline orders exist) -->
+                    <LinearLayout
+                        android:id="@+id/cardOfflineSyncBanner"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pos_badge_sync_pending"
+                        android:orientation="horizontal"
+                        android:gravity="center_vertical"
+                        android:paddingHorizontal="14dp"
+                        android:paddingVertical="10dp"
+                        android:layout_marginBottom="10dp"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:visibility="gone">
+
+                        <TextView
+                            android:id="@+id/tvOfflineSyncBannerText"
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:text="1 order waiting to sync"
+                            android:textColor="@color/presyo_orange"
+                            android:textSize="12sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/btnSyncOfflineNow"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Sync Now"
+                            android:textColor="@color/presyo_orange"
+                            android:textSize="12sp"
+                            android:textStyle="bold"
+                            android:paddingStart="10dp" />
+                    </LinearLayout>
+
+                    <!-- 1. Retractable Hero Sales Metric Card -->
+                    <LinearLayout
+                        android:id="@+id/cardHeroSales"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pos_hero_card"
+                        android:orientation="vertical"
+                        android:paddingHorizontal="16dp"
+                        android:paddingTop="14dp"
+                        android:paddingBottom="10dp"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <!-- Always-Visible Compact Summary Row -->
+                        <LinearLayout
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
+
+                            <LinearLayout
+                                android:layout_width="0dp"
+                                android:layout_height="wrap_content"
+                                android:layout_weight="1"
+                                android:orientation="vertical"
+                                android:paddingEnd="10dp">
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="center_vertical">
+
+                                    <ImageView
+                                        android:layout_width="16dp"
+                                        android:layout_height="16dp"
+                                        android:src="@drawable/icon_store"
+                                        app:tint="#64748B"
+                                        android:contentDescription="Store" />
+
+                                    <TextView
+                                        android:id="@+id/tvPosStoreNameBranch"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="Store Name | Branch"
+                                        android:textColor="#64748B"
+                                        android:textSize="13sp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:layout_marginStart="6dp" />
+                                </LinearLayout>
+
+                                <TextView
+                                    android:id="@+id/tvTodaySalesAmount"
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="₱ 0.00"
+                                    android:textColor="@color/presyo_orange"
+                                    android:textSize="28sp"
+                                    android:textStyle="bold"
+                                    android:layout_marginTop="4dp" />
+
+                                <LinearLayout
+                                    android:layout_width="match_parent"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="horizontal"
+                                    android:gravity="bottom"
+                                    android:layout_marginTop="2dp">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Your Sales Today"
+                                        android:textColor="@color/presyo_teal"
+                                        android:textSize="13.5sp"
+                                        android:textStyle="bold" />
+
+                                    <TextView
+                                        android:id="@+id/tvSalesSubtitle"
+                                        android:layout_width="0dp"
+                                        android:layout_height="wrap_content"
+                                        android:layout_weight="1"
+                                        android:text="Today"
+                                        android:textColor="#94A3B8"
+                                        android:textSize="11sp"
+                                        android:maxLines="1"
+                                        android:ellipsize="end"
+                                        android:layout_marginStart="6dp" />
+                                </LinearLayout>
+                            </LinearLayout>
+
+                            <!-- New Order Pill Button with Basket Icon (No + sign) -->
+                            <LinearLayout
+                                android:id="@+id/btnNewOrder"
+                                android:layout_width="wrap_content"
+                                android:layout_height="38dp"
+                                android:background="@drawable/button_round"
+                                android:backgroundTint="@color/presyo_orange"
+                                android:orientation="horizontal"
+                                android:gravity="center"
+                                android:paddingHorizontal="14dp"
+                                android:clickable="true"
+                                android:focusable="true">
+
+                                <ImageView
+                                    android:layout_width="18dp"
+                                    android:layout_height="18dp"
+                                    android:src="@drawable/icon_basket"
+                                    app:tint="@color/white"
+                                    android:contentDescription="Basket"
+                                    android:layout_marginEnd="6dp" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="New Order"
+                                    android:textColor="@color/white"
+                                    android:textSize="12.5sp"
+                                    android:textStyle="bold"
+                                    android:includeFontPadding="false" />
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Collapsible Detail Section (Retracted by default to keep Home compact) -->
+                        <LinearLayout
+                            android:id="@+id/layoutHeroExpandable"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="vertical"
+                            android:visibility="gone">
+
+                            <!-- Area Line Sales Chart (Teal Line + Warm Orange Fill + Subtle Grid) -->
+                            <com.presyohan.app.PosSalesAreaChartView
+                                android:id="@+id/posSalesAreaChart"
+                                android:layout_width="match_parent"
+                                android:layout_height="96dp"
+                                android:layout_marginTop="12dp" />
+
+                            <LinearLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:layout_marginTop="4dp">
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="12:00 am"
+                                    android:textColor="#94A3B8"
+                                    android:textSize="10.5sp" />
+
+                                <TextView
+                                    android:id="@+id/tvHourlyPeakLabel"
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:gravity="center"
+                                    android:text=""
+                                    android:textColor="#94A3B8"
+                                    android:textSize="10sp"
+                                    android:maxLines="1"
+                                    android:ellipsize="end"
+                                    android:paddingHorizontal="6dp" />
+
+                                <TextView
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:text="now"
+                                    android:textColor="#94A3B8"
+                                    android:textSize="10.5sp" />
+                            </LinearLayout>
+
+                            <View
+                                android:layout_width="match_parent"
+                                android:layout_height="1dp"
+                                android:background="#F1F5F9"
+                                android:layout_marginTop="10dp"
+                                android:layout_marginBottom="8dp" />
+
+                            <!-- Payment Method Mix Strip -->
+                            <TextView
+                                android:id="@+id/tvSalesMixSummary"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:text="Cash: ₱ 0.00  |  GCash: ₱ 0.00  |  Utang: ₱ 0.00"
+                                android:textColor="#475569"
+                                android:textSize="11sp" />
+
+                            <!-- Owner / Manager Net Profit Row (Hidden for Cashiers) -->
+                            <LinearLayout
+                                android:id="@+id/layoutNetProfitRow"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:background="@drawable/bg_pos_badge_low_stock"
+                                android:orientation="horizontal"
+                                android:gravity="center_vertical"
+                                android:paddingHorizontal="12dp"
+                                android:paddingVertical="8dp"
+                                android:layout_marginTop="8dp"
+                                android:visibility="gone">
+
+                                <LinearLayout
+                                    android:layout_width="0dp"
+                                    android:layout_height="wrap_content"
+                                    android:layout_weight="1"
+                                    android:orientation="vertical">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Today's Net Profit"
+                                        android:textColor="#64748B"
+                                        android:textSize="11sp" />
+
+                                    <TextView
+                                        android:id="@+id/tvTodayNetProfit"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="₱ 0.00"
+                                        android:textColor="@color/presyo_teal"
+                                        android:textSize="15sp"
+                                        android:textStyle="bold" />
+                                </LinearLayout>
+
+                                <LinearLayout
+                                    android:layout_width="wrap_content"
+                                    android:layout_height="wrap_content"
+                                    android:orientation="vertical"
+                                    android:gravity="end">
+
+                                    <TextView
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="Expenses Today"
+                                        android:textColor="#64748B"
+                                        android:textSize="10sp" />
+
+                                    <TextView
+                                        android:id="@+id/tvHeroExpensesToday"
+                                        android:layout_width="wrap_content"
+                                        android:layout_height="wrap_content"
+                                        android:text="₱ 0.00"
+                                        android:textColor="@color/presyo_darkblue"
+                                        android:textSize="13sp"
+                                        android:textStyle="bold" />
+                                </LinearLayout>
+                            </LinearLayout>
+                        </LinearLayout>
+
+                        <!-- Subtle Retract / Expand Handle -->
+                        <LinearLayout
+                            android:id="@+id/btnToggleHeroExpand"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal"
+                            android:gravity="center"
+                            android:paddingTop="8dp"
+                            android:paddingBottom="2dp"
+                            android:layout_marginTop="4dp"
+                            android:clickable="true"
+                            android:focusable="true">
+
+                            <TextView
+                                android:id="@+id/tvHeroToggleLabel"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="Show chart &amp; details"
+                                android:textColor="@color/presyo_teal"
+                                android:textSize="11sp"
+                                android:textStyle="bold" />
+
+                            <ImageView
+                                android:id="@+id/ivHeroToggleArrow"
+                                android:layout_width="12dp"
+                                android:layout_height="12dp"
+                                android:src="@drawable/icon_arrow_right"
+                                app:tint="@color/presyo_teal"
+                                android:rotation="90"
+                                android:layout_marginStart="5dp"
+                                android:contentDescription="Toggle sales details" />
+                        </LinearLayout>
+                    </LinearLayout>
+                </LinearLayout>
+            </androidx.constraintlayout.widget.ConstraintLayout>
+
+            <!-- Lower Dashboard Content -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="16dp"
+                android:paddingTop="4dp"
+                android:paddingBottom="16dp">
+
+                <!-- Active Counter Basket Quick Card (Shown only when basket has items) -->
+                <LinearLayout
+                    android:id="@+id/cardActiveBasket"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pos_card_white"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:layout_marginBottom="12dp"
+                    android:elevation="2dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:paddingEnd="10dp">
+
+                        <TextView
+                            android:id="@+id/tvActiveBasketTitle"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Active Counter Basket (0 items)"
+                            android:textColor="#023047"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvActiveBasketTotal"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="₱ 0.00"
+                            android:textColor="@color/presyo_orange"
+                            android:textSize="16sp"
+                            android:textStyle="bold"
+                            android:layout_marginTop="2dp" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnHoldActiveBasket"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="@drawable/bg_pos_btn_delete"
+                        android:stateListAnimator="@null"
+                        android:text="Hold"
+                        android:textAllCaps="false"
+                        android:textColor="@color/presyo_teal"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:paddingHorizontal="12dp"
+                        android:layout_marginEnd="6dp" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnCheckoutActiveBasket"
+                        android:layout_width="wrap_content"
+                        android:layout_height="34dp"
+                        android:background="@drawable/button_round"
+                        android:backgroundTint="@color/presyo_orange"
+                        android:stateListAnimator="@null"
+                        android:text="Checkout"
+                        android:textAllCaps="false"
+                        android:textColor="@color/white"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:paddingHorizontal="12dp" />
+                </LinearLayout>
+
+                <!-- 2. Store Products Quick Access Row (Matching User's Mockup) -->
+                <LinearLayout
+                    android:id="@+id/btnViewStoreProducts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pos_order_card"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:padding="14dp"
+                    android:layout_marginBottom="14dp"
+                    android:clickable="true"
+                    android:focusable="true">
+
+                    <ImageView
+                        android:layout_width="26dp"
+                        android:layout_height="26dp"
+                        android:src="@drawable/navicon_items"
+                        app:tint="@color/presyo_teal"
+                        android:contentDescription="Products" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical"
+                        android:layout_marginStart="14dp">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Store Products"
+                            android:textColor="@color/presyo_teal"
+                            android:textSize="15sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvStoreProductsBrief"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="View products"
+                            android:textColor="#64748B"
+                            android:textSize="11.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:id="@+id/tvHomeLowStockPill"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_pos_badge_low_stock"
+                        android:text="0 Low"
+                        android:textColor="#D97706"
+                        android:textSize="10sp"
+                        android:textStyle="bold"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="3dp"
+                        android:layout_marginEnd="8dp"
+                        android:visibility="gone" />
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:src="@drawable/icon_arrow_right"
+                        app:tint="@color/presyo_teal"
+                        android:contentDescription="Arrow" />
+                </LinearLayout>
+
+                <!-- 3. Pending Orders Section Header -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="10dp">
+
+                    <TextView
+                        android:id="@+id/tvPendingOrdersHeader"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Pending Orders (0)"
+                        android:textColor="#0F172A"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/btnViewAllPending"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Transactions"
+                        android:textColor="@color/presyo_teal"
+                        android:textSize="13sp"
+                        android:textStyle="bold"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:background="?attr/selectableItemBackground" />
+                </LinearLayout>
+
+                <!-- Live Pending Orders List -->
+                <androidx.recyclerview.widget.RecyclerView
+                    android:id="@+id/rvPendingOrders"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:nestedScrollingEnabled="false" />
+
+                <!-- Empty State for Pending Orders -->
+                <LinearLayout
+                    android:id="@+id/layoutPendingEmpty"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pos_order_card"
+                    android:orientation="vertical"
+                    android:gravity="center"
+                    android:padding="20dp"
+                    android:layout_marginBottom="14dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="No pending orders on hold"
+                        android:textColor="#475569"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Add items from the catalog and tap Hold or Checkout."
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+
+                <!-- 4. Top-Selling Items Today Card -->
+                <LinearLayout
+                    android:id="@+id/cardTopProducts"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pos_card_white"
+                    android:orientation="vertical"
+                    android:padding="14dp"
+                    android:layout_marginTop="6dp"
+                    android:elevation="1dp"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Top-Selling Items Today"
+                        android:textColor="#023047"
+                        android:textSize="14sp"
+                        android:textStyle="bold"
+                        android:layout_marginBottom="8dp" />
+
+                    <LinearLayout
+                        android:id="@+id/llTopProductsContainer"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </LinearLayout>
+
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</androidx.swiperefreshlayout.widget.SwipeRefreshLayout>

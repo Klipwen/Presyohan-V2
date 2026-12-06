@@ -21,8 +21,7 @@ object SubscriptionConfig {
 
     /**
      * Controls the visibility of VIP tier cards, tabs, and upgrade prompts across the mobile app.
-     * Temporarily set to false for Phase 1 to present a clean, single-tier (PRO) hero experience.
-     * Set to true when ready to launch VIP tier in production.
+     * Set to true to unhide all VIP tier features, tabs, cards, and upgrade funnels.
      */
-    const val IS_VIP_VISIBLE: Boolean = false
+    const val IS_VIP_VISIBLE: Boolean = true
 }

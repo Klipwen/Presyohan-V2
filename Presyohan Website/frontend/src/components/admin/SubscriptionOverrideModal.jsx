@@ -1,13 +1,55 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../config/supabaseClient';
 
-export default function SubscriptionOverrideModal({ user, isOpen, onClose, onSuccess }) {
+const FALLBACK_POS_CAPS = {
+  free: 0,
+  pro: 0,
+  vip: 1,
+  vip_multi: 3,
+  vip_chain: 999999
+};
+
+const TIER_META = {
+  free: { label: 'Free', short: 'FREE', color: '#475569', bg: 'rgba(100, 116, 139, 0.1)', border: '#64748B', activeBg: '#F8FAFC', summary: 'Free Tier (Default Limits, No POS)' },
+  pro: { label: 'PRO', short: 'PRO', color: '#EA580C', bg: 'rgba(251, 133, 0, 0.12)', border: '#FB8500', activeBg: 'rgba(251, 133, 0, 0.05)', summary: 'PRO Tier (Power Tools, No POS)' },
+  vip: { label: 'VIP Single', short: 'VIP SINGLE', color: '#00897B', bg: 'rgba(0, 137, 123, 0.12)', border: '#00897B', activeBg: 'rgba(0, 137, 123, 0.05)', summary: 'VIP Single (POS System)' },
+  vip_multi: { label: 'VIP Multi', short: 'VIP MULTI', color: '#0891B2', bg: 'rgba(8, 145, 178, 0.12)', border: '#0891B2', activeBg: 'rgba(8, 145, 178, 0.05)', summary: 'VIP Multi (Multi-Branch POS)' },
+  vip_chain: { label: 'VIP Chain', short: 'VIP CHAIN', color: '#0F766E', bg: 'rgba(15, 118, 110, 0.14)', border: '#0F766E', activeBg: 'rgba(15, 118, 110, 0.06)', summary: 'VIP Chain (Unlimited POS Stores)' }
+};
+
+export default function SubscriptionOverrideModal({ user, tiers = [], isOpen, onClose, onSuccess }) {
   const [selectedTier, setSelectedTier] = useState('pro');
   const [durationPreset, setDurationPreset] = useState('7days');
   const [customDateTime, setCustomDateTime] = useState('');
   const [adminNote, setAdminNote] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [liveTiers, setLiveTiers] = useState(tiers);
+
+  useEffect(() => {
+    if (Array.isArray(tiers) && tiers.length > 0) {
+      setLiveTiers(tiers);
+      return;
+    }
+    if (!isOpen) return;
+    supabase.from('subscription_tiers').select('tier_id, name, max_pos_stores, max_stores, max_items_per_store').then(({ data }) => {
+      if (data && data.length > 0) setLiveTiers(data);
+    });
+  }, [tiers, isOpen]);
+
+  const getTierPosCap = (tid) => {
+    const found = (liveTiers || []).find(t => (t.tier_id || '').toLowerCase() === tid);
+    if (found && found.max_pos_stores !== undefined && found.max_pos_stores !== null) {
+      return Number(found.max_pos_stores);
+    }
+    return FALLBACK_POS_CAPS[tid] ?? 0;
+  };
+
+  const formatSlotLabel = (cap) => {
+    if (cap >= 999999) return 'Unlimited POS Stores';
+    if (cap <= 0) return 'Standard Store only (No POS)';
+    return cap === 1 ? '1 Upgraded POS Store' : `Up to ${cap} Upgraded POS Stores`;
+  };
 
   useEffect(() => {
     if (user) {
@@ -332,21 +374,11 @@ export default function SubscriptionOverrideModal({ user, isOpen, onClose, onSuc
                     fontSize: '0.75rem',
                     fontWeight: 800,
                     textTransform: 'uppercase',
-                    backgroundColor:
-                      currentTier === 'vip'
-                        ? 'rgba(255, 140, 0, 0.12)'
-                        : currentTier === 'pro'
-                        ? 'rgba(0, 188, 212, 0.12)'
-                        : 'rgba(100, 116, 139, 0.1)',
-                    color:
-                      currentTier === 'vip'
-                        ? '#EA580C'
-                        : currentTier === 'pro'
-                        ? '#0891B2'
-                        : '#475569'
+                    backgroundColor: (TIER_META[currentTier] || TIER_META.free).bg,
+                    color: (TIER_META[currentTier] || TIER_META.free).color
                   }}
                 >
-                  {currentTier.toUpperCase()}
+                  {(TIER_META[currentTier] || TIER_META.free).short}
                 </span>
               </div>
             </div>
@@ -368,105 +400,52 @@ export default function SubscriptionOverrideModal({ user, isOpen, onClose, onSuc
               1. Select Subscription Tier
             </label>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px' }}>
-              {/* Free Tier Card */}
-              <div
-                onClick={() => setSelectedTier('free')}
-                style={{
-                  border: selectedTier === 'free' ? '2px solid #64748B' : '1px solid #E2E8F0',
-                  borderRadius: '16px',
-                  padding: '16px 14px',
-                  backgroundColor: selectedTier === 'free' ? '#F8FAFC' : '#FFFFFF',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  boxShadow: selectedTier === 'free' ? '0 4px 14px rgba(100, 116, 139, 0.12)' : 'none',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#334155' }}>Free</span>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+              {[
+                { id: 'free', desc: '1 store, 100 items, no POS.' },
+                { id: 'pro', desc: '10 stores, 500 items, exports & cloning (no POS).' },
+                { id: 'vip', desc: `${formatSlotLabel(getTierPosCap('vip'))} + full POS.` },
+                { id: 'vip_multi', desc: `${formatSlotLabel(getTierPosCap('vip_multi'))} (Admin editable).` },
+                { id: 'vip_chain', desc: `${formatSlotLabel(getTierPosCap('vip_chain'))} — auto-unlocks all.` }
+              ].map((opt) => {
+                const meta = TIER_META[opt.id];
+                const isSelected = selectedTier === opt.id;
+                return (
                   <div
+                    key={opt.id}
+                    onClick={() => setSelectedTier(opt.id)}
                     style={{
-                      width: '18px',
-                      height: '18px',
-                      borderRadius: '50%',
-                      border: selectedTier === 'free' ? '5px solid #64748B' : '1.5px solid #CBD5E1',
-                      backgroundColor: '#FFFFFF'
+                      border: isSelected ? `2px solid ${meta.border}` : '1px solid #E2E8F0',
+                      borderRadius: '16px',
+                      padding: '14px',
+                      backgroundColor: isSelected ? meta.activeBg : '#FFFFFF',
+                      cursor: 'pointer',
+                      transition: 'all 0.2s ease',
+                      boxShadow: isSelected ? '0 4px 14px rgba(15, 23, 42, 0.1)' : 'none',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '5px'
                     }}
-                  />
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#64748B', lineHeight: '1.4' }}>
-                  Standard tier (1 store, 100 items, default limits).
-                </div>
-              </div>
-
-              {/* PRO Tier Card */}
-              <div
-                onClick={() => setSelectedTier('pro')}
-                style={{
-                  border: selectedTier === 'pro' ? '2px solid #00BCD4' : '1px solid #E2E8F0',
-                  borderRadius: '16px',
-                  padding: '16px 14px',
-                  backgroundColor: selectedTier === 'pro' ? 'rgba(0, 188, 212, 0.04)' : '#FFFFFF',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  boxShadow: selectedTier === 'pro' ? '0 4px 14px rgba(0, 188, 212, 0.15)' : 'none',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#0891B2' }}>PRO Tier</span>
-                  <div
-                    style={{
-                      width: '18px',
-                      height: '18px',
-                      borderRadius: '50%',
-                      border: selectedTier === 'pro' ? '5px solid #00BCD4' : '1.5px solid #CBD5E1',
-                      backgroundColor: '#FFFFFF'
-                    }}
-                  />
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#64748B', lineHeight: '1.4' }}>
-                  10 stores, 500 items, cloning, Excel &amp; PDF exports.
-                </div>
-              </div>
-
-              {/* VIP Tier Card */}
-              <div
-                onClick={() => setSelectedTier('vip')}
-                style={{
-                  border: selectedTier === 'vip' ? '2px solid #FF8C00' : '1px solid #E2E8F0',
-                  borderRadius: '16px',
-                  padding: '16px 14px',
-                  backgroundColor: selectedTier === 'vip' ? 'rgba(255, 140, 0, 0.05)' : '#FFFFFF',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s ease',
-                  boxShadow: selectedTier === 'vip' ? '0 4px 14px rgba(255, 140, 0, 0.18)' : 'none',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px'
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <span style={{ fontWeight: 800, fontSize: '0.95rem', color: '#EA580C' }}>VIP Tier</span>
-                  <div
-                    style={{
-                      width: '18px',
-                      height: '18px',
-                      borderRadius: '50%',
-                      border: selectedTier === 'vip' ? '5px solid #FF8C00' : '1.5px solid #CBD5E1',
-                      backgroundColor: '#FFFFFF'
-                    }}
-                  />
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#64748B', lineHeight: '1.4' }}>
-                  Unlimited stores &amp; items, 50 AI scans/day, VIP priority.
-                </div>
-              </div>
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <span style={{ fontWeight: 800, fontSize: '0.92rem', color: meta.color }}>{meta.label}</span>
+                      <div
+                        style={{
+                          width: '18px',
+                          height: '18px',
+                          borderRadius: '50%',
+                          border: isSelected ? `5px solid ${meta.border}` : '1.5px solid #CBD5E1',
+                          backgroundColor: '#FFFFFF',
+                          flexShrink: 0
+                        }}
+                      />
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: '#64748B', lineHeight: '1.38' }}>
+                      {opt.desc}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
@@ -619,8 +598,8 @@ export default function SubscriptionOverrideModal({ user, isOpen, onClose, onSuc
 
             <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: '8px', fontSize: '0.88rem' }}>
               <span style={{ color: '#64748B', fontWeight: 600 }}>Applied Tier:</span>
-              <span style={{ fontWeight: 800, color: selectedTier === 'vip' ? '#EA580C' : selectedTier === 'pro' ? '#0891B2' : '#334155' }}>
-                {selectedTier === 'vip' ? 'VIP Tier (Full Unlimited Access)' : selectedTier === 'pro' ? 'PRO Tier (Enhanced Limits & Exports)' : 'Free Tier (Default Limits)'}
+              <span style={{ fontWeight: 800, color: (TIER_META[selectedTier] || TIER_META.free).color }}>
+                {(TIER_META[selectedTier] || TIER_META.free).summary} — {formatSlotLabel(getTierPosCap(selectedTier))}
               </span>
 
               <span style={{ color: '#64748B', fontWeight: 600 }}>Access Validity:</span>

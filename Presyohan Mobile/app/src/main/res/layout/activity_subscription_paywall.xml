@@ -75,56 +75,92 @@
             android:layout_marginTop="3dp"
             android:gravity="center"
             android:paddingHorizontal="16dp"
-            android:text="Get more AI features and connect with Partnered Suki Stores."
+            android:text="Choose the right plan for your store and POS branches."
             android:textColor="#64748B"
             android:textSize="12sp" />
 
-        <!-- Segmented Tab Selector (Presyohan Pro | Presyohan VIP) -->
-        <LinearLayout
-            android:id="@+id/layoutPaywallTabsContainer"
+        <!-- Scrollable Segmented Tab Selector (Pro | VIP | VIP Multi | VIP Chain) -->
+        <HorizontalScrollView
+            android:id="@+id/hsvPaywallTabs"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             android:layout_marginTop="12dp"
-            android:background="@drawable/bg_paywall_tab_container"
-            android:orientation="horizontal"
-            android:padding="3dp">
+            android:overScrollMode="never"
+            android:scrollbars="none">
 
-            <TextView
-                android:id="@+id/btnTabPro"
+            <LinearLayout
+                android:id="@+id/layoutPaywallTabsContainer"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:background="@drawable/bg_paywall_tab_active_orange"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="6dp"
-                android:text="Presyohan Pro"
-                android:textColor="@color/presyo_orange"
-                android:textSize="13sp"
-                android:textStyle="bold" />
+                android:background="@drawable/bg_paywall_tab_container"
+                android:orientation="horizontal"
+                android:padding="3dp">
 
-            <TextView
-                android:id="@+id/btnTabVip"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="4dp"
-                android:clickable="true"
-                android:focusable="true"
-                android:paddingHorizontal="16dp"
-                android:paddingVertical="6dp"
-                android:text="Presyohan VIP"
-                android:textColor="#64748B"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+                <TextView
+                    android:id="@+id/btnTabPro"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_paywall_tab_active_orange"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="13dp"
+                    android:paddingVertical="6dp"
+                    android:text="Pro"
+                    android:textColor="@color/presyo_orange"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnTabVip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="3dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="13dp"
+                    android:paddingVertical="6dp"
+                    android:text="VIP"
+                    android:textColor="#64748B"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnTabVipMulti"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="3dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="13dp"
+                    android:paddingVertical="6dp"
+                    android:text="VIP Multi"
+                    android:textColor="#64748B"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnTabVipChain"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="3dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="13dp"
+                    android:paddingVertical="6dp"
+                    android:text="VIP Chain"
+                    android:textColor="#64748B"
+                    android:textSize="12.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </HorizontalScrollView>
 
         <!-- ViewPager2 Carousel with Page Scaling & Peek -->
         <androidx.viewpager2.widget.ViewPager2
             android:id="@+id/viewPagerCards"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:layout_marginTop="24dp"
+            android:layout_marginTop="20dp"
             android:layout_weight="1"
             android:clipChildren="false"
             android:clipToPadding="false"
@@ -153,7 +189,7 @@
                 android:includeFontPadding="false"
                 android:padding="0dp"
                 android:textColor="@color/white"
-                android:textSize="16sp"
+                android:textSize="15sp"
                 android:textStyle="bold"
                 tools:text="START 7-DAY FREE TRIAL" />
 
@@ -169,7 +205,7 @@
 
     </LinearLayout>
 
-    <!-- Loading Overlay for 2.5s Claim Process -->
+    <!-- Loading Overlay -->
     <include
         android:id="@+id/paywallLoadingOverlay"
         layout="@layout/loading_overlay" />

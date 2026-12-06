@@ -216,9 +216,17 @@ class StoreActivity : AppCompatActivity() {
             stores = emptyList(),
             storeRoles = emptyMap(),
             onStoreClick = { store ->
-                val intent = Intent(this, HomeActivity::class.java)
-                intent.putExtra("storeId", store.id)
-                intent.putExtra("storeName", store.name)
+                val targetActivity = if (store.isPosUpgraded) {
+                    PosHomeActivity::class.java
+                } else {
+                    HomeActivity::class.java
+                }
+                val intent = Intent(this, targetActivity).apply {
+                    putExtra("storeId", store.id)
+                    putExtra("storeName", store.name)
+                    putExtra("branchName", store.branch)
+                    putExtra("userRole", store.role)
+                }
                 val options = androidx.core.app.ActivityOptionsCompat.makeCustomAnimation(
                     this,
                     R.anim.slide_in_up,
@@ -437,6 +445,7 @@ class StoreActivity : AppCompatActivity() {
                 if (query.isEmpty()) {
                     roleFiltered.sortedWith(compareBy(
                         { val role = storeRolesMap[it.id]?.lowercase(); when (role) { "owner" -> 0; "manager" -> 1; else -> 2 } },
+                        { if (it.isPosUpgraded) 0 else 1 },
                         { it.name.lowercase() }
                     ))
                 } else {
@@ -726,7 +735,7 @@ class StoreActivity : AppCompatActivity() {
                 } catch (_: Exception) {
                     SubscriptionManager.TIER_FREE
                 }
-                val isVip = tierInfo.id.equals("vip", ignoreCase = true) || tierInfo.categoriesPerStoreLimit >= 90000
+                val isVip = SubscriptionManager.isVipTier(tierInfo.id) || tierInfo.categoriesPerStoreLimit >= 90000
 
                 txtCategoriesCount.text = SubscriptionManager.formatCountWithLimit(categoriesCount, tierInfo.categoriesPerStoreLimit, isVip)
                 txtItemsCount.text = SubscriptionManager.formatCountWithLimit(totalItemsCount, tierInfo.itemsPerStoreLimit, isVip)
@@ -901,10 +910,15 @@ class StoreActivity : AppCompatActivity() {
                 }
 
                 @kotlinx.serialization.Serializable
-                data class StoreVisibilityLite(val id: String, val is_public: Boolean = false)
+                data class StoreVisibilityLite(
+                    val id: String,
+                    val is_public: Boolean = false,
+                    val is_pos_upgraded: Boolean = false
+                )
                 
                 val storeIds = rows.map { it.store_id }
                 val publicVisibilityMap = mutableMapOf<String, Boolean>()
+                val posUpgradedMap = mutableMapOf<String, Boolean>()
                 try {
                     if (storeIds.isNotEmpty()) {
                         val visibilityRows = client.postgrest["stores"]
@@ -913,21 +927,26 @@ class StoreActivity : AppCompatActivity() {
                                     isIn("id", storeIds)
                                 }
                             }.decodeList<StoreVisibilityLite>()
-                        visibilityRows.forEach { publicVisibilityMap[it.id] = it.is_public }
+                        visibilityRows.forEach {
+                            publicVisibilityMap[it.id] = it.is_public
+                            posUpgradedMap[it.id] = it.is_pos_upgraded
+                        }
                     }
                 } catch (e: Exception) {
-                    Log.e("StoreActivity", "Failed to query is_public for stores: ${e.message}", e)
+                    Log.e("StoreActivity", "Failed to query store flags: ${e.message}", e)
                 }
 
                 val fetchedStores = rows.map { r ->
                     val oCount = ownersMap[r.store_id] ?: 1
                     val isPub = publicVisibilityMap[r.store_id] ?: r.is_public
-                    Store(r.store_id, r.name, r.branch ?: "", r.type ?: "", r.member_count, r.role, oCount, isPub)
+                    val isPos = posUpgradedMap[r.store_id] ?: false
+                    Store(r.store_id, r.name, r.branch ?: "", r.type ?: "", r.member_count, r.role, oCount, isPub, isPos)
                 }
                 storeRolesMap = roles
 
                 val sortedStores = fetchedStores.sortedWith(compareBy(
                     { val role = roles[it.id]?.lowercase(); when (role) { "owner" -> 0; "manager" -> 1; else -> 2 } },
+                    { if (it.isPosUpgraded) 0 else 1 },
                     { it.name.lowercase() }
                 ))
                 allStores = sortedStores
