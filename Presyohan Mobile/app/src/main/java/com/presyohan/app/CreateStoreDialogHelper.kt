@@ -64,7 +64,7 @@ object CreateStoreDialogHelper {
                 val ownedStoresCount = userStores.count { it.role.equals("owner", ignoreCase = true) }
 
                 // 3. Check if user has reached their allowed store limit
-                val isUnlimited = userDetails.tierId.equals("vip", ignoreCase = true) || userDetails.tierInfo.storeLimit >= 999999
+                val isUnlimited = SubscriptionManager.isVipTier(userDetails.tierId) || userDetails.tierInfo.storeLimit >= 999999
                 val storeLimit = userDetails.tierInfo.storeLimit
 
                 if (!isUnlimited && ownedStoresCount >= storeLimit) {

@@ -380,7 +380,7 @@ class SelectPresyohanActivity : AppCompatActivity() {
     }
 
     private fun updateSelectionCounter() {
-        val isUnlimited = userDetails.tierId.equals("vip", ignoreCase = true) || userDetails.tierInfo.presyohanStoresLimit >= 999999
+        val isUnlimited = SubscriptionManager.isVipTier(userDetails.tierId) || userDetails.tierInfo.presyohanStoresLimit >= 999999
         val totalSelected = existingUserStoreIds.size + selectedStoreIds.size
         if (isUnlimited) {
             tvSelectionCounter.text = "$totalSelected"
@@ -402,7 +402,7 @@ class SelectPresyohanActivity : AppCompatActivity() {
         }
 
         // Check if user has reached their allowed store selection limit
-        val isUnlimited = userDetails.tierId.equals("vip", ignoreCase = true) || userDetails.tierInfo.presyohanStoresLimit >= 999999
+        val isUnlimited = SubscriptionManager.isVipTier(userDetails.tierId) || userDetails.tierInfo.presyohanStoresLimit >= 999999
         val totalSelected = existingUserStoreIds.size + selectedStoreIds.size
         val maxLimit = userDetails.tierInfo.presyohanStoresLimit
 

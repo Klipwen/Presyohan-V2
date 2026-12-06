@@ -56,8 +56,8 @@ object DrawerHelper {
         val cachedTier = if (cachedDetails.isExpired) "free" else cachedDetails.tierId
         AvatarStatusHelper.applyStatusBorder(toolbarAvatarContainer, cachedTier)
 
-        if (!cachedDetails.isExpired && (cachedDetails.tierId.equals("pro", ignoreCase = true) || cachedDetails.tierId.equals("vip", ignoreCase = true))) {
-            statusBadge?.text = cachedDetails.tierId.uppercase()
+        if (!cachedDetails.isExpired && SubscriptionManager.isPaidTier(cachedDetails.tierId)) {
+            statusBadge?.text = SubscriptionManager.formatTierShortBadge(cachedDetails.tierId)
             statusBadge?.visibility = View.VISIBLE
         } else {
             statusBadge?.visibility = View.GONE
@@ -328,8 +328,8 @@ object DrawerHelper {
         val cachedTier = if (cachedDetails.isExpired) "free" else cachedDetails.tierId
         AvatarStatusHelper.applyStatusBorder(toolbarAvatarContainer, cachedTier)
 
-        if (!cachedDetails.isExpired && (cachedDetails.tierId.equals("pro", ignoreCase = true) || cachedDetails.tierId.equals("vip", ignoreCase = true))) {
-            statusBadge?.text = cachedDetails.tierId.uppercase()
+        if (!cachedDetails.isExpired && SubscriptionManager.isPaidTier(cachedDetails.tierId)) {
+            statusBadge?.text = SubscriptionManager.formatTierShortBadge(cachedDetails.tierId)
             statusBadge?.visibility = View.VISIBLE
         } else {
             statusBadge?.visibility = View.GONE
@@ -381,8 +381,8 @@ object DrawerHelper {
                     val liveTier = if (details.isExpired) "free" else details.tierId
                     AvatarStatusHelper.applyStatusBorder(toolbarAvatarContainer, liveTier)
 
-                    if (!details.isExpired && (details.tierId.equals("pro", ignoreCase = true) || details.tierId.equals("vip", ignoreCase = true))) {
-                        statusBadge?.text = details.tierId.uppercase()
+                    if (!details.isExpired && SubscriptionManager.isPaidTier(details.tierId)) {
+                        statusBadge?.text = SubscriptionManager.formatTierShortBadge(details.tierId)
                         statusBadge?.visibility = View.VISIBLE
                     } else {
                         statusBadge?.visibility = View.GONE

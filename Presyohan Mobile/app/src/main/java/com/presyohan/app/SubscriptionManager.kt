@@ -44,6 +44,7 @@ data class SubscriptionTierDbRow(
     val billing_period: String = "month",
     val trial_days: Int = 0,
     val max_stores: Int = 1,
+    val max_pos_stores: Int = 0,
     val max_items_per_store: Int = 100,
     val max_staff_per_store: Int = 3,
     val max_categories_per_store: Int = 10,
@@ -59,7 +60,27 @@ data class SubscriptionTierDbRow(
     val has_customer_pairing: Boolean = false,
     val has_priority_support: Boolean = false,
     val merchant_benefits: List<String> = emptyList(),
-    val customer_benefits: List<String> = emptyList()
+    val customer_benefits: List<String> = emptyList(),
+    val description: String? = null
+)
+
+@Serializable
+data class PosStoreSlotItem(
+    val id: String = "",
+    val name: String = "",
+    val branch: String? = null,
+    val is_pos_upgraded: Boolean = false,
+    val pos_upgraded_at: String? = null
+)
+
+@Serializable
+data class OwnerPosSlotSummary(
+    val tier_id: String = "free",
+    val max_pos_stores: Int = 0,
+    val upgraded_count: Int = 0,
+    val remaining_slots: Int = 0,
+    val is_unlimited: Boolean = false,
+    val stores: List<PosStoreSlotItem> = emptyList()
 )
 
 data class SubscriptionTierInfo(
@@ -68,6 +89,7 @@ data class SubscriptionTierInfo(
     val priceText: String,
     val periodText: String,
     val storeLimit: Int,
+    val maxPosStores: Int = 0,
     val membersPerStoreLimit: Int,
     val categoriesPerStoreLimit: Int,
     val itemsPerStoreLimit: Int,
@@ -152,6 +174,8 @@ data class SubscriptionTierInfo(
     val canExportPdf: Boolean get() = allowPdfExport
     val canExportNotes: Boolean get() = allowNotesExport
     val canClonePrices: Boolean get() = allowPriceCloning
+    val hasPosAccess: Boolean get() = maxPosStores > 0
+    val isUnlimitedPosStores: Boolean get() = maxPosStores >= 999999
 }
 
 enum class SubscriptionStatusType {
@@ -179,6 +203,35 @@ data class UserSubscriptionDetails(
 object SubscriptionManager {
 
     var liveTierConfigs: Map<String, SubscriptionTierDbRow> = emptyMap()
+
+    fun isVipTier(tierId: String?): Boolean {
+        val clean = tierId?.lowercase()?.trim() ?: return false
+        return clean == "vip" || clean == "vip_multi" || clean == "vip_chain"
+    }
+
+    fun isPaidTier(tierId: String?): Boolean {
+        val clean = tierId?.lowercase()?.trim() ?: return false
+        return clean == "pro" || isVipTier(clean)
+    }
+
+    fun formatTierShortBadge(tierId: String?): String {
+        return when (tierId?.lowercase()?.trim()) {
+            "vip_chain" -> "VIP CHAIN"
+            "vip_multi" -> "VIP MULTI"
+            "vip" -> "VIP"
+            "pro" -> "PRO"
+            else -> "FREE"
+        }
+    }
+
+    fun formatPosSlotsLabel(maxPosStores: Int): String {
+        return when {
+            maxPosStores >= 999999 -> "Unlimited POS Stores"
+            maxPosStores <= 0 -> "Standard Store only"
+            maxPosStores == 1 -> "1 Upgraded POS Store"
+            else -> "Up to $maxPosStores Upgraded POS Stores"
+        }
+    }
 
     fun parseIsoToEpochMs(isoString: String?): Long? {
         if (isoString.isNullOrBlank()) return null
@@ -242,19 +295,37 @@ object SubscriptionManager {
             val resultMap = mutableMapOf<String, SubscriptionTierDbRow>()
             for (json in list) {
                 val tid = json["tier_id"]?.jsonPrimitive?.contentOrNull?.lowercase() ?: continue
+                val isVipVariant = isVipTier(tid)
 
-                val defStores = when (tid) { "vip" -> 999999; "pro" -> 10; else -> 1 }
-                val defItems = when (tid) { "vip" -> 999999; "pro" -> 500; else -> 100 }
-                val defStaff = when (tid) { "vip" -> 999999; "pro" -> 10; else -> 3 }
-                val defCats = when (tid) { "vip" -> 999999; "pro" -> 25; else -> 10 }
-                val defAi = when (tid) { "vip" -> 50; "pro" -> 10; else -> 3 }
-                val defSuki = when (tid) { "vip" -> 999999; "pro" -> 15; else -> 5 }
-                val defPresyohan = when (tid) { "vip" -> 999999; "pro" -> 15; else -> 5 }
-                val defSearches = when (tid) { "vip" -> 999999; "pro" -> 15; else -> 3 }
+                val defStores = when { isVipVariant -> 999999; tid == "pro" -> 10; else -> 1 }
+                val defPosStores = when (tid) {
+                    "vip_chain" -> 999999
+                    "vip_multi" -> 3
+                    "vip" -> 1
+                    else -> 0
+                }
+                val defItems = when { isVipVariant -> 999999; tid == "pro" -> 500; else -> 100 }
+                val defStaff = when { isVipVariant -> 999999; tid == "pro" -> 10; else -> 3 }
+                val defCats = when { isVipVariant -> 999999; tid == "pro" -> 25; else -> 10 }
+                val defAi = when (tid) {
+                    "vip_chain" -> 100
+                    "vip_multi", "vip" -> 50
+                    "pro" -> 10
+                    else -> 3
+                }
+                val defSuki = when { isVipVariant -> 999999; tid == "pro" -> 15; else -> 5 }
+                val defPresyohan = when { isVipVariant -> 999999; tid == "pro" -> 15; else -> 5 }
+                val defSearches = when { isVipVariant -> 999999; tid == "pro" -> 15; else -> 3 }
 
                 val priceVal = json["price"]?.jsonPrimitive?.doubleOrNull
                     ?: json["price"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
-                    ?: if (tid == "vip") 299.0 else if (tid == "pro") 99.0 else 0.0
+                    ?: when (tid) {
+                        "vip_chain" -> 899.0
+                        "vip_multi" -> 499.0
+                        "vip" -> 299.0
+                        "pro" -> 99.0
+                        else -> 0.0
+                    }
                 val discVal = json["discount_percent"]?.jsonPrimitive?.doubleOrNull
                     ?: json["discount_percent"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
                     ?: 0.0
@@ -265,7 +336,14 @@ object SubscriptionManager {
                 val promoEndAtVal = json["promo_end_at"]?.jsonPrimitive?.contentOrNull
                 val promoExpiryLabelVal = json["promo_expiry_label"]?.jsonPrimitive?.contentOrNull
                 val ctaTextVal = json["cta_button_text"]?.jsonPrimitive?.contentOrNull
-                val nameVal = json["name"]?.jsonPrimitive?.contentOrNull ?: when (tid) { "vip" -> "VIP Tier"; "pro" -> "PRO Tier"; else -> "Free Tier" }
+                val nameVal = json["name"]?.jsonPrimitive?.contentOrNull ?: when (tid) {
+                    "vip_chain" -> "VIP Chain"
+                    "vip_multi" -> "VIP Multi"
+                    "vip" -> "VIP Single"
+                    "pro" -> "PRO Tier"
+                    else -> "Free Tier"
+                }
+                val descriptionVal = json["description"]?.jsonPrimitive?.contentOrNull
                 val trialDaysVal = json["trial_days"]?.jsonPrimitive?.intOrNull
                     ?: json["trial_days"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
                     ?: if (tid == "pro") 7 else 0
@@ -273,6 +351,9 @@ object SubscriptionManager {
                 val maxStoresVal = json["max_stores"]?.jsonPrimitive?.intOrNull
                     ?: json["max_stores"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
                     ?: defStores
+                val maxPosStoresVal = json["max_pos_stores"]?.jsonPrimitive?.intOrNull
+                    ?: json["max_pos_stores"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
+                    ?: defPosStores
                 val maxItemsVal = json["max_items_per_store"]?.jsonPrimitive?.intOrNull
                     ?: json["max_items_per_store"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()
                     ?: defItems
@@ -303,7 +384,7 @@ object SubscriptionManager {
                 val hasNotesVal = json["has_notes_export"]?.jsonPrimitive?.booleanOrNull ?: true
                 val hasPriceCloneVal = json["has_price_cloning"]?.jsonPrimitive?.booleanOrNull ?: (tid != "free")
                 val hasPairingVal = json["has_customer_pairing"]?.jsonPrimitive?.booleanOrNull ?: (tid != "free")
-                val hasPriorityVal = json["has_priority_support"]?.jsonPrimitive?.booleanOrNull ?: (tid == "vip")
+                val hasPriorityVal = json["has_priority_support"]?.jsonPrimitive?.booleanOrNull ?: isVipVariant
 
                 val merchantBen = json["merchant_benefits"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
                 val customerBen = json["customer_benefits"]?.jsonArray?.mapNotNull { it.jsonPrimitive.contentOrNull } ?: emptyList()
@@ -321,6 +402,7 @@ object SubscriptionManager {
                     cta_button_text = ctaTextVal,
                     trial_days = trialDaysVal,
                     max_stores = maxStoresVal,
+                    max_pos_stores = maxPosStoresVal,
                     max_items_per_store = maxItemsVal,
                     max_staff_per_store = maxStaffVal,
                     max_categories_per_store = maxCatVal,
@@ -336,7 +418,8 @@ object SubscriptionManager {
                     has_customer_pairing = hasPairingVal,
                     has_priority_support = hasPriorityVal,
                     merchant_benefits = merchantBen,
-                    customer_benefits = customerBen
+                    customer_benefits = customerBen,
+                    description = descriptionVal
                 )
             }
             Log.d("SubscriptionManager", "Successfully loaded ${resultMap.size} subscription_tiers from Supabase live")
@@ -359,6 +442,15 @@ object SubscriptionManager {
         return if (v >= 90000) 999999 else v
     }
 
+    fun sanitizePosLimit(value: Int?, defaultVal: Int = 0): Int {
+        val v = value ?: defaultVal
+        return when {
+            v >= 90000 -> 999999
+            v < 0 -> 0
+            else -> v
+        }
+    }
+
     val TIER_FREE: SubscriptionTierInfo
         get() {
             val db = liveTierConfigs["free"]
@@ -368,6 +460,7 @@ object SubscriptionManager {
                 priceText = "₱${db?.price?.toInt() ?: 0}",
                 periodText = "forever",
                 storeLimit = sanitizeLimit(db?.max_stores, 1),
+                maxPosStores = sanitizePosLimit(db?.max_pos_stores, 0),
                 membersPerStoreLimit = sanitizeLimit(db?.max_staff_per_store, 3),
                 categoriesPerStoreLimit = sanitizeLimit(db?.max_categories_per_store, 10),
                 itemsPerStoreLimit = sanitizeLimit(db?.max_items_per_store, 100),
@@ -408,6 +501,7 @@ object SubscriptionManager {
                 priceText = "₱${db?.price?.toInt() ?: 99}",
                 periodText = "/ month",
                 storeLimit = sanitizeLimit(db?.max_stores, 10),
+                maxPosStores = sanitizePosLimit(db?.max_pos_stores, 0),
                 membersPerStoreLimit = sanitizeLimit(db?.max_staff_per_store, 10),
                 categoriesPerStoreLimit = sanitizeLimit(db?.max_categories_per_store, 25),
                 itemsPerStoreLimit = sanitizeLimit(db?.max_items_per_store, 500),
@@ -442,12 +536,14 @@ object SubscriptionManager {
     val TIER_VIP: SubscriptionTierInfo
         get() {
             val db = liveTierConfigs["vip"]
+            val posCap = sanitizePosLimit(db?.max_pos_stores, 1)
             return SubscriptionTierInfo(
                 id = "vip",
-                name = db?.name ?: "VIP Tier",
+                name = db?.name ?: "VIP Single",
                 priceText = "₱${db?.price?.toInt() ?: 299}",
                 periodText = "/ month",
                 storeLimit = sanitizeLimit(db?.max_stores, 999999),
+                maxPosStores = posCap,
                 membersPerStoreLimit = sanitizeLimit(db?.max_staff_per_store, 999999),
                 categoriesPerStoreLimit = sanitizeLimit(db?.max_categories_per_store, 999999),
                 itemsPerStoreLimit = sanitizeLimit(db?.max_items_per_store, 999999),
@@ -463,15 +559,99 @@ object SubscriptionManager {
                 allowPdfExport = db?.has_pdf_export ?: true,
                 allowNotesExport = db?.has_notes_export ?: true,
                 hasPrioritySupport = db?.has_priority_support ?: true,
-                description = "Ideal for high-volume businesses & enterprise managers.",
+                description = db?.description ?: "Unlocks the full POS System for ${formatPosSlotsLabel(posCap)}.",
                 iconRes = R.drawable.icon_vip,
                 priceValue = db?.price ?: 299.0,
                 trialDays = db?.trial_days ?: 0,
-                merchantBenefits = db?.merchant_benefits ?: listOf("Unlimited Stores", "Unlimited Staff / Store", "Unlimited Categories / Store", "Unlimited Items / Store", "50 AI Parses / day", "Unlimited Customer Pairing (suki)", "Unlimited PDF & Excel Exports", "Unlimited Price Cloning", "24/7 VIP Priority Support"),
-                customerBenefits = db?.customer_benefits ?: listOf("Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"),
+                merchantBenefits = db?.merchant_benefits?.takeIf { it.isNotEmpty() } ?: listOf(formatPosSlotsLabel(posCap), "Full Counter Checkout & E-Receipts", "Live Inventory & Stock Auto-Deduct", "Lista Utang Ledger & Expenses", "Unlimited Stores, Items & Staff", "50 AI Parses / day", "24/7 VIP Priority Support"),
+                customerBenefits = db?.customer_benefits?.takeIf { it.isNotEmpty() } ?: listOf("Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"),
                 discountPercent = db?.discount_percent ?: 0.0,
                 promoPrice = db?.promo_price,
-                promoBadge = db?.promo_badge ?: "BEST VALUE",
+                promoBadge = db?.promo_badge ?: "1 POS STORE",
+                promoStartAt = db?.promo_start_at,
+                promoEndAt = db?.promo_end_at,
+                promoExpiryLabel = db?.promo_expiry_label,
+                ctaButtonText = db?.cta_button_text
+            )
+        }
+
+    val TIER_VIP_MULTI: SubscriptionTierInfo
+        get() {
+            val db = liveTierConfigs["vip_multi"]
+            val posCap = sanitizePosLimit(db?.max_pos_stores, 3)
+            return SubscriptionTierInfo(
+                id = "vip_multi",
+                name = db?.name ?: "VIP Multi",
+                priceText = "₱${db?.price?.toInt() ?: 499}",
+                periodText = "/ month",
+                storeLimit = sanitizeLimit(db?.max_stores, 999999),
+                maxPosStores = posCap,
+                membersPerStoreLimit = sanitizeLimit(db?.max_staff_per_store, 999999),
+                categoriesPerStoreLimit = sanitizeLimit(db?.max_categories_per_store, 999999),
+                itemsPerStoreLimit = sanitizeLimit(db?.max_items_per_store, 999999),
+                aiQuotaDaily = sanitizeLimit(db?.max_ai_parses_per_day, 50),
+                photoScansQuotaDaily = sanitizeLimit(db?.max_photo_scans_per_day, 50),
+                sukiLimit = sanitizeLimit(db?.max_suki_partners, 999999),
+                presyohanStoresLimit = sanitizeLimit(db?.max_presyohan_stores, 999999),
+                publicItemsLimit = Int.MAX_VALUE,
+                internetSearchQuota = sanitizeLimit(db?.max_internet_searches_per_day, 999999),
+                allowPriceCloning = db?.has_price_cloning ?: true,
+                allowCustomerPairing = db?.has_customer_pairing ?: true,
+                allowExcelExport = db?.has_excel_export ?: true,
+                allowPdfExport = db?.has_pdf_export ?: true,
+                allowNotesExport = db?.has_notes_export ?: true,
+                hasPrioritySupport = db?.has_priority_support ?: true,
+                description = db?.description ?: "Full POS System for multi-branch owners (${formatPosSlotsLabel(posCap)}).",
+                iconRes = R.drawable.icon_vip,
+                priceValue = db?.price ?: 499.0,
+                trialDays = db?.trial_days ?: 0,
+                merchantBenefits = db?.merchant_benefits?.takeIf { it.isNotEmpty() } ?: listOf(formatPosSlotsLabel(posCap), "Full Counter Checkout & E-Receipts", "Live Inventory & Stock Auto-Deduct", "Lista Utang Ledger & Expenses", "Unlimited Stores, Items & Staff", "50 AI Parses / day", "24/7 VIP Priority Support"),
+                customerBenefits = db?.customer_benefits?.takeIf { it.isNotEmpty() } ?: listOf("Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"),
+                discountPercent = db?.discount_percent ?: 0.0,
+                promoPrice = db?.promo_price,
+                promoBadge = db?.promo_badge ?: "MULTI-BRANCH POS",
+                promoStartAt = db?.promo_start_at,
+                promoEndAt = db?.promo_end_at,
+                promoExpiryLabel = db?.promo_expiry_label,
+                ctaButtonText = db?.cta_button_text
+            )
+        }
+
+    val TIER_VIP_CHAIN: SubscriptionTierInfo
+        get() {
+            val db = liveTierConfigs["vip_chain"]
+            val posCap = sanitizePosLimit(db?.max_pos_stores, 999999)
+            return SubscriptionTierInfo(
+                id = "vip_chain",
+                name = db?.name ?: "VIP Chain",
+                priceText = "₱${db?.price?.toInt() ?: 899}",
+                periodText = "/ month",
+                storeLimit = sanitizeLimit(db?.max_stores, 999999),
+                maxPosStores = posCap,
+                membersPerStoreLimit = sanitizeLimit(db?.max_staff_per_store, 999999),
+                categoriesPerStoreLimit = sanitizeLimit(db?.max_categories_per_store, 999999),
+                itemsPerStoreLimit = sanitizeLimit(db?.max_items_per_store, 999999),
+                aiQuotaDaily = sanitizeLimit(db?.max_ai_parses_per_day, 100),
+                photoScansQuotaDaily = sanitizeLimit(db?.max_photo_scans_per_day, 100),
+                sukiLimit = sanitizeLimit(db?.max_suki_partners, 999999),
+                presyohanStoresLimit = sanitizeLimit(db?.max_presyohan_stores, 999999),
+                publicItemsLimit = Int.MAX_VALUE,
+                internetSearchQuota = sanitizeLimit(db?.max_internet_searches_per_day, 999999),
+                allowPriceCloning = db?.has_price_cloning ?: true,
+                allowCustomerPairing = db?.has_customer_pairing ?: true,
+                allowExcelExport = db?.has_excel_export ?: true,
+                allowPdfExport = db?.has_pdf_export ?: true,
+                allowNotesExport = db?.has_notes_export ?: true,
+                hasPrioritySupport = db?.has_priority_support ?: true,
+                description = db?.description ?: "Unlimited Upgraded POS Stores for high-volume chains & enterprise managers.",
+                iconRes = R.drawable.icon_vip,
+                priceValue = db?.price ?: 899.0,
+                trialDays = db?.trial_days ?: 0,
+                merchantBenefits = db?.merchant_benefits?.takeIf { it.isNotEmpty() } ?: listOf("Unlimited Upgraded POS Stores", "Auto-Unlock POS on Every New Branch", "Full Counter Checkout & E-Receipts", "Live Inventory & Stock Auto-Deduct", "Lista Utang Ledger & Net Profit Reports", "100 AI Parses / day", "24/7 VIP Priority Support"),
+                customerBenefits = db?.customer_benefits?.takeIf { it.isNotEmpty() } ?: listOf("Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"),
+                discountPercent = db?.discount_percent ?: 0.0,
+                promoPrice = db?.promo_price,
+                promoBadge = db?.promo_badge ?: "UNLIMITED POS",
                 promoStartAt = db?.promo_start_at,
                 promoEndAt = db?.promo_end_at,
                 promoExpiryLabel = db?.promo_expiry_label,
@@ -480,10 +660,66 @@ object SubscriptionManager {
         }
 
     fun getTierInfo(tierId: String?): SubscriptionTierInfo {
-        return when (tierId?.lowercase()) {
+        return when (tierId?.lowercase()?.trim()) {
             "pro" -> TIER_PRO
             "vip" -> TIER_VIP
+            "vip_multi" -> TIER_VIP_MULTI
+            "vip_chain" -> TIER_VIP_CHAIN
             else -> TIER_FREE
+        }
+    }
+
+    fun getAllVipTiers(): List<SubscriptionTierInfo> = listOf(TIER_VIP, TIER_VIP_MULTI, TIER_VIP_CHAIN)
+
+    suspend fun fetchOwnerPosSlotSummary(): OwnerPosSlotSummary? = withContext(Dispatchers.IO) {
+        try {
+            val raw = SupabaseProvider.client.postgrest.rpc("get_owner_pos_slot_summary").decodeAs<JsonObject>()
+            val storesArr = raw["stores"]?.jsonArray?.mapNotNull { el ->
+                val obj = el as? JsonObject ?: return@mapNotNull null
+                PosStoreSlotItem(
+                    id = obj["id"]?.jsonPrimitive?.contentOrNull ?: "",
+                    name = obj["name"]?.jsonPrimitive?.contentOrNull ?: "",
+                    branch = obj["branch"]?.jsonPrimitive?.contentOrNull,
+                    is_pos_upgraded = obj["is_pos_upgraded"]?.jsonPrimitive?.booleanOrNull ?: false,
+                    pos_upgraded_at = obj["pos_upgraded_at"]?.jsonPrimitive?.contentOrNull
+                )
+            } ?: emptyList()
+
+            OwnerPosSlotSummary(
+                tier_id = raw["tier_id"]?.jsonPrimitive?.contentOrNull ?: "free",
+                max_pos_stores = raw["max_pos_stores"]?.jsonPrimitive?.intOrNull ?: 0,
+                upgraded_count = raw["upgraded_count"]?.jsonPrimitive?.intOrNull ?: 0,
+                remaining_slots = raw["remaining_slots"]?.jsonPrimitive?.intOrNull ?: 0,
+                is_unlimited = raw["is_unlimited"]?.jsonPrimitive?.booleanOrNull ?: false,
+                stores = storesArr
+            )
+        } catch (e: Exception) {
+            Log.e("SubscriptionManager", "Failed to fetch owner POS slot summary: ${e.message}", e)
+            null
+        }
+    }
+
+    suspend fun toggleStorePosUpgrade(storeId: String, enable: Boolean): Result<OwnerPosSlotSummary> = withContext(Dispatchers.IO) {
+        try {
+            val raw = SupabaseProvider.client.postgrest.rpc(
+                "toggle_store_pos_upgrade",
+                buildJsonObject {
+                    put("p_store_id", storeId)
+                    put("p_enable", enable)
+                }
+            ).decodeAs<JsonObject>()
+
+            val updatedSummary = fetchOwnerPosSlotSummary() ?: OwnerPosSlotSummary(
+                tier_id = raw["tier_id"]?.jsonPrimitive?.contentOrNull ?: "free",
+                max_pos_stores = raw["max_pos_stores"]?.jsonPrimitive?.intOrNull ?: 0,
+                upgraded_count = raw["upgraded_count"]?.jsonPrimitive?.intOrNull ?: 0,
+                remaining_slots = raw["remaining_slots"]?.jsonPrimitive?.intOrNull ?: 0,
+                is_unlimited = raw["is_unlimited"]?.jsonPrimitive?.booleanOrNull ?: false
+            )
+            Result.success(updatedSummary)
+        } catch (e: Exception) {
+            Log.e("SubscriptionManager", "Failed to toggle POS upgrade for $storeId: ${e.message}", e)
+            Result.failure(e)
         }
     }
 
@@ -757,7 +993,8 @@ object SubscriptionManager {
         context: Context,
         newTierId: String,
         durationDays: Int? = null,
-        isAutoRenew: Boolean = false
+        isAutoRenew: Boolean = false,
+        explicitExpiresAtIso: String? = null
     ): Boolean = withContext(Dispatchers.IO) {
         val userId = SupabaseAuthService.getCurrentUserId() ?: return@withContext false
         val sanitizedTier = newTierId.lowercase()
@@ -766,6 +1003,7 @@ object SubscriptionManager {
         try {
             val expiresAtIso: String? = when {
                 sanitizedTier == "free" -> null
+                !explicitExpiresAtIso.isNullOrBlank() -> explicitExpiresAtIso
                 durationDays != null -> {
                     val expMs = System.currentTimeMillis() + (durationDays.toLong() * 24 * 60 * 60 * 1000)
                     SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US).format(Date(expMs))
@@ -781,7 +1019,13 @@ object SubscriptionManager {
                 }
             }
 
-            val autoRenewFlag = if (sanitizedTier == "free") false else (isAutoRenew || (targetInfo.trialDays == 0 && durationDays == null))
+            val autoRenewFlag = if (sanitizedTier == "free") {
+                false
+            } else if (!explicitExpiresAtIso.isNullOrBlank()) {
+                isAutoRenew
+            } else {
+                isAutoRenew || (targetInfo.trialDays == 0 && durationDays == null)
+            }
 
             val payload = buildJsonObject {
                 put("subscription_tier", sanitizedTier)
@@ -1157,7 +1401,7 @@ object SubscriptionManager {
         onBonusGranted: () -> Unit
     ) {
         val isPro = currentTierId.equals("pro", ignoreCase = true)
-        val isVip = currentTierId.equals("vip", ignoreCase = true)
+        val isVip = isVipTier(currentTierId)
         val uid = SupabaseAuthService.getCurrentUserId()
 
         val typeName = when (quotaType) {
@@ -1221,56 +1465,51 @@ object SubscriptionManager {
     }
 
     /**
-     * Claims the promotional PRO Tier for the current user.
-     * Synchronizes promotional expiration timestamp with the Admin configuration (e.g. promo_end_at or +30 days).
+     * Claims a promotional tier (PRO or VIP) for the current user.
+     * Synchronizes promotional expiration timestamp with the Admin configuration (e.g. future promo_end_at or default +30 days).
      */
-    suspend fun claimPromotionalProTier(context: Context): Result<UserSubscriptionDetails> = withContext(Dispatchers.IO) {
+    suspend fun claimPromotionalTier(
+        context: Context,
+        tierId: String = "pro"
+    ): Result<UserSubscriptionDetails> = withContext(Dispatchers.IO) {
+        val normalized = tierId.lowercase().trim()
+        val sanitizedTier = if (normalized in setOf("pro", "vip", "vip_multi", "vip_chain")) normalized else "pro"
         try {
             val userId = SupabaseAuthService.getCurrentUserId()
                 ?: return@withContext Result.failure(IllegalStateException("User is not authenticated"))
 
             // 1. Fetch live tier configs from Supabase
             val configs = fetchLiveTierConfigs(context)
-            val proConfig = configs["pro"]
+            val tierConfig = configs[sanitizedTier]
 
-            // 2. Resolve dynamic promotional expiration date
-            val promoEndAtIso: String = if (!proConfig?.promo_end_at.isNullOrBlank()) {
-                proConfig!!.promo_end_at!!
+            // 2. Resolve dynamic promotional expiration date (use Admin promo_end_at if configured and in the future, else +30 days)
+            val configuredPromoEnd = tierConfig?.promo_end_at?.takeIf { it.isNotBlank() }
+            val configuredPromoEndMs = parseIsoToEpochMs(configuredPromoEnd)
+            val hasValidFuturePromoEnd = configuredPromoEnd != null &&
+                configuredPromoEndMs != null &&
+                configuredPromoEndMs > System.currentTimeMillis()
+
+            val resolvedExpiresAtIso: String = if (hasValidFuturePromoEnd) {
+                configuredPromoEnd!!
             } else {
                 val expMs = System.currentTimeMillis() + (30L * 24 * 60 * 60 * 1000)
                 SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US).format(Date(expMs))
             }
 
-            // 3. Update user subscription record in Supabase
-            val updateSuccess = updateUserSubscription(
+            // 3. Update user subscription record in Supabase & local cache atomically with isAutoRenew = false
+            updateUserSubscription(
                 context = context,
-                newTierId = "pro",
-                durationDays = null,
-                isAutoRenew = false
+                newTierId = sanitizedTier,
+                durationDays = 30,
+                isAutoRenew = false,
+                explicitExpiresAtIso = resolvedExpiresAtIso
             )
-
-            // Override explicit promo expiry date if admin configured one
-            if (!proConfig?.promo_end_at.isNullOrBlank()) {
-                try {
-                    val customExpiryPayload = buildJsonObject {
-                        put("subscription_expires_at", promoEndAtIso)
-                    }
-                    SupabaseProvider.client.postgrest["app_users"].update(customExpiryPayload) {
-                        filter { eq("id", userId) }
-                    }
-                    SupabaseProvider.client.postgrest["stores"].update(customExpiryPayload) {
-                        filter { eq("billing_owner_id", userId) }
-                    }
-                } catch (e: Exception) {
-                    Log.w("SubscriptionManager", "Non-critical: Could not set exact promo_end_at timestamp: ${e.message}")
-                }
-            }
 
             // 4. Log ₱0 promotional payment record
             try {
                 val paymentPayload = buildJsonObject {
                     put("user_id", userId)
-                    put("tier_id", "pro")
+                    put("tier_id", sanitizedTier)
                     put("amount", 0.0)
                     put("currency", "PHP")
                     put("payment_method", "promotional_claim")
@@ -1281,28 +1520,18 @@ object SubscriptionManager {
                 Log.w("SubscriptionManager", "Non-critical: Could not insert promotional record into subscription_payments: ${e.message}")
             }
 
-            val details = calculateSubscriptionDetails("pro", promoEndAtIso)
+            val details = calculateSubscriptionDetails(sanitizedTier, resolvedExpiresAtIso, isAutoRenew = false)
             Result.success(details)
         } catch (e: Exception) {
-            Log.e("SubscriptionManager", "Error claiming promotional PRO tier", e)
+            Log.e("SubscriptionManager", "Error claiming promotional ${sanitizedTier.uppercase()} tier", e)
             Result.failure(e)
         }
     }
 
     /**
-     * Launches the bespoke Presyohan Web Checkout page for PayMongo payments.
+     * Backwards-compatible wrapper for claiming the promotional PRO Tier.
      */
-    fun openWebCheckout(context: Context, tierId: String = "pro") {
-        val uid = SupabaseAuthService.getCurrentUserId() ?: ""
-        val baseUrl = "https://presyohan.onrender.com/checkout"
-        val checkoutUrl = "$baseUrl?tier=${tierId.lowercase()}&uid=$uid"
-        try {
-            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(checkoutUrl))
-            intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(intent)
-        } catch (e: Exception) {
-            e.printStackTrace()
-            android.widget.Toast.makeText(context, "Could not open checkout browser: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
-        }
+    suspend fun claimPromotionalProTier(context: Context): Result<UserSubscriptionDetails> {
+        return claimPromotionalTier(context, "pro")
     }
 }

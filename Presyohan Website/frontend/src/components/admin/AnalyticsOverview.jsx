@@ -97,7 +97,7 @@ export default function AnalyticsOverview({ setActiveTab }) {
       if (storeTiersData && storeTiersData.length > 0) {
         storeTiersData.forEach((st) => {
           const tier = (st.subscription_tier || 'free').toLowerCase();
-          if (tier === 'vip') {
+          if (tier === 'vip' || tier === 'vip_multi' || tier === 'vip_chain') {
             vipCount += 1;
           } else if (tier === 'pro') {
             proCount += 1;

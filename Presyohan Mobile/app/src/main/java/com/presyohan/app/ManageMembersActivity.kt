@@ -387,7 +387,7 @@ class ManageMembersActivity : AppCompatActivity() {
                                 negativeButtonText = "Cancel"
                             )
                         } else {
-                            Toast.makeText(this@ManageMembersActivity, "Unable to update role. ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                            Toast.makeText(this@ManageMembersActivity, UiErrorFormatter.toUserMessage(e, "Could not update role."), Toast.LENGTH_SHORT).show()
                         }
                     }
                     LoadingOverlayHelper.hide(loadingOverlay)

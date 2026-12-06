@@ -1039,6 +1039,19 @@ class HomeActivity : AppCompatActivity() {
                 startActivity(intent)
             }
 
+            view.findViewById<View>(R.id.btnUpgradeStore)?.setOnClickListener {
+                dialog.dismiss()
+                PosUpgradeStoreDialogHelper.openUpgradeStoreFlow(
+                    activity = this@HomeActivity,
+                    scope = lifecycleScope,
+                    storeId = sId,
+                    storeName = sName,
+                    branchName = currentBranchName,
+                    userRole = "owner",
+                    openSlotManagerEvenIfUpgraded = false
+                )
+            }
+
             view.findViewById<View>(R.id.btnDone)?.setOnClickListener {
                 dialog.dismiss()
             }
@@ -1154,7 +1167,7 @@ class HomeActivity : AppCompatActivity() {
                     SubscriptionManager.TIER_FREE
                 }
                 view.findViewById<View>(R.id.imgQrProStar)?.visibility = if (tierInfo.allowCustomerPairing) View.GONE else View.VISIBLE
-                val isVip = tierInfo.id.equals("vip", ignoreCase = true) || tierInfo.categoriesPerStoreLimit >= 90000
+                val isVip = SubscriptionManager.isVipTier(tierInfo.id) || tierInfo.categoriesPerStoreLimit >= 90000
 
                 txtCategoriesCount?.text = SubscriptionManager.formatCountWithLimit(categoriesCount, tierInfo.categoriesPerStoreLimit, isVip)
                 txtItemsCount?.text = SubscriptionManager.formatCountWithLimit(productsCount, tierInfo.itemsPerStoreLimit, isVip)
@@ -2405,7 +2418,7 @@ class HomeActivity : AppCompatActivity() {
             Toast.makeText(this, "Excel exported to Downloads.", Toast.LENGTH_SHORT).show()
             notifyExportSuccessOrRequest(filename)
         } catch (e: Exception) {
-            Toast.makeText(this, "Failed to export: ${e.message}", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, UiErrorFormatter.toUserMessage(e, "Could not export file."), Toast.LENGTH_SHORT).show()
         } finally {
             try { output.close() } catch (_: Exception) {}
         }

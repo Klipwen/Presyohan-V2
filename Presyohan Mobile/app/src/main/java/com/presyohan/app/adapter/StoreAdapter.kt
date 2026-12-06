@@ -19,7 +19,8 @@ data class Store(
     val memberCount: Int = 0,
     val role: String = "",
     val ownersCount: Int = 1,
-    val isPublic: Boolean = false
+    val isPublic: Boolean = false,
+    val isPosUpgraded: Boolean = false
 )
 
 class StoreAdapter(
@@ -44,6 +45,8 @@ class StoreAdapter(
         val type: TextView = itemView.findViewById(R.id.textStoreType)
         val memberCount: TextView = itemView.findViewById(R.id.textMemberCount)
         val roleIndicator: TextView = itemView.findViewById(R.id.textStoreRole)
+        val storeCardContentLayout: View = itemView.findViewById(R.id.storeCardContentLayout)
+        val tvUpgradedPill: TextView = itemView.findViewById(R.id.tvUpgradedPill)
         val storeIconFrame: View = itemView.findViewById(R.id.storeIconFrame)
         val iconPublicStore: ImageView = itemView.findViewById(R.id.iconPublicStore)
 
@@ -78,8 +81,21 @@ class StoreAdapter(
 
         val isOwner = store.role.lowercase() == "owner"
         holder.storeIconFrame.setBackgroundResource(
-            if (isOwner) R.drawable.bg_store_icon_owner else R.drawable.bg_store_icon_other
+            if (isOwner || store.isPosUpgraded) R.drawable.bg_store_icon_owner else R.drawable.bg_store_icon_other
         )
+
+        val padLeft = holder.storeCardContentLayout.paddingLeft
+        val padTop = holder.storeCardContentLayout.paddingTop
+        val padRight = holder.storeCardContentLayout.paddingRight
+        val padBottom = holder.storeCardContentLayout.paddingBottom
+        if (store.isPosUpgraded) {
+            holder.tvUpgradedPill.visibility = View.VISIBLE
+            holder.storeCardContentLayout.setBackgroundResource(R.drawable.bg_store_card_upgraded)
+        } else {
+            holder.tvUpgradedPill.visibility = View.GONE
+            holder.storeCardContentLayout.setBackgroundResource(0)
+        }
+        holder.storeCardContentLayout.setPadding(padLeft, padTop, padRight, padBottom)
 
         val roleName = when (store.role.lowercase()) {
             "owner" -> "Owner"

@@ -53,7 +53,7 @@ class PaywallCardAdapter(
 
         fun bind(tier: SubscriptionTierInfo, onOpenFullBenefits: (String) -> Unit) {
             val context = itemView.context
-            val isVip = tier.id == "vip"
+            val isVip = com.presyohan.app.SubscriptionManager.isVipTier(tier.id)
 
             // Card Border & Background
             cardContainer.setBackgroundResource(if (isVip) R.drawable.bg_paywall_card_vip else R.drawable.bg_paywall_card_pro)
@@ -124,6 +124,13 @@ class PaywallCardAdapter(
 
             // 1. Gather Merchant Benefits (up to 6 max)
             val rawMerchant = mutableListOf<String>()
+            if (isVip && tier.maxPosStores > 0) {
+                val posLabel = com.presyohan.app.SubscriptionManager.formatPosSlotsLabel(tier.maxPosStores)
+                val alreadyHasPos = tier.merchantBenefits.any { it.contains("POS", ignoreCase = true) }
+                if (!alreadyHasPos) {
+                    rawMerchant.add(posLabel)
+                }
+            }
             if (tier.merchantBenefits.isNotEmpty()) {
                 rawMerchant.addAll(tier.merchantBenefits)
             } else {

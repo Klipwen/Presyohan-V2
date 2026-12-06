@@ -2,17 +2,22 @@ package com.presyohan.app
 
 import android.app.Dialog
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
+import android.view.Window
 import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.CheckBox
+import android.widget.EditText
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.AppCompatButton
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.textfield.TextInputEditText
 import io.github.jan.supabase.postgrest.postgrest
@@ -23,6 +28,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.util.Locale
 
 object AddEditItemDialogHelper {
 
@@ -38,6 +44,9 @@ object AddEditItemDialogHelper {
     @Serializable
     data class StoreBranchRow(val branch: String?)
 
+    /**
+     * Standard Store Add/Edit Item dialog (used by HomeActivity & ManageItemsActivity).
+     */
     fun showAddOrEditItemDialog(
         activity: AppCompatActivity,
         storeId: String,
@@ -51,14 +60,11 @@ object AddEditItemDialogHelper {
         dialog.setCancelable(true)
         dialog.setCanceledOnTouchOutside(false)
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
-
-        // Set Dialog Width to 90% of Screen
         dialog.window?.setLayout(
             (activity.resources.displayMetrics.widthPixels * 0.90).toInt(),
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         )
 
-        // Bind Views
         val btnBack = view.findViewById<ImageView>(R.id.btnBack)
         val dialogTitle = view.findViewById<TextView>(R.id.dialogTitle)
         val dialogStoreText = view.findViewById<TextView>(R.id.dialogStoreText)
@@ -73,106 +79,50 @@ object AddEditItemDialogHelper {
         val cbMakePublic = view.findViewById<CheckBox>(R.id.cbMakePublic)
         val buttonDone = view.findViewById<Button>(R.id.buttonDone)
 
-        // Set store name
         dialogStoreText.text = storeName
+        loadStoreBranch(activity, storeId) { branch -> dialogStoreBranchText.text = branch }
 
-        // Load store branch name
-        activity.lifecycleScope.launch {
-            try {
-                val result = SupabaseProvider.client.postgrest["stores"].select(Columns.list("branch")) {
-                    filter { eq("id", storeId) }
-                    limit(1)
-                }.decodeList<StoreBranchRow>()
-                val branch = result.firstOrNull()?.branch ?: ""
-                dialogStoreBranchText.text = branch
-            } catch (e: Exception) {
-                Log.e("AddEditItemDialog", "Failed to load store branch: ${e.localizedMessage}")
-                dialogStoreBranchText.text = ""
-            }
-        }
-
-        // Setup Categories Spinner
         val categories = mutableListOf<String>()
         val categoryIdMap = mutableMapOf<String, String>()
         val categoryAdapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, categories)
         spinnerCategory.setAdapter(categoryAdapter)
 
-        fun loadCategories(selectedCategoryName: String? = null) {
-            activity.lifecycleScope.launch {
-                try {
-                    val rows = SupabaseProvider.client.postgrest.rpc(
-                        "get_user_categories",
-                        buildJsonObject { put("p_store_id", storeId) }
-                    ).decodeList<UserCategoryRow>()
-                    categories.clear()
-                    categoryIdMap.clear()
-                    for (row in rows) {
-                        val nameUp = row.name.trim()
-                        if (nameUp.isNotEmpty() && !categories.contains(nameUp)) {
-                            categories.add(nameUp)
-                            categoryIdMap[nameUp] = row.category_id
-                        }
-                    }
-                    if (!categories.contains("Add Category")) {
-                        categories.add("Add Category")
-                    }
-                    categoryAdapter.notifyDataSetChanged()
-
-                    if (selectedCategoryName != null) {
-                        val index = categories.indexOfFirst { it.trim().equals(selectedCategoryName.trim(), ignoreCase = true) }
-                        if (index >= 0) {
-                            spinnerCategory.setText(categories[index], false)
-                        } else if (selectedCategoryName.isNotBlank()) {
-                            spinnerCategory.setText(selectedCategoryName, false)
-                        }
-                    }
-                } catch (e: Exception) {
-                    Log.e("AddEditItemDialog", "Failed to load categories: ${e.localizedMessage}")
-                }
-            }
-        }
-
-        // Setup dialog modes
         val isEditMode = productData != null && productData.id.isNotBlank()
         if (isEditMode) {
             dialogTitle.text = "Edit Item"
             btnTopAction.text = "Manage Items"
             btnTopAction.setOnClickListener {
                 dialog.dismiss()
-                val intent = Intent(activity, ManageItemsActivity::class.java)
-                intent.putExtra("storeId", storeId)
-                intent.putExtra("storeName", storeName)
+                val intent = Intent(activity, ManageItemsActivity::class.java).apply {
+                    putExtra("storeId", storeId)
+                    putExtra("storeName", storeName)
+                }
                 activity.startActivity(intent)
             }
 
-            // Prefill product details
             productData?.let {
                 inputName.setText(it.name)
                 inputDescription.setText(it.description)
-                inputPrice.setText(if (it.price == 0.0) "" else String.format("%.2f", it.price))
+                inputPrice.setText(if (it.price == 0.0) "" else String.format(Locale.US, "%.2f", it.price))
                 inputUnit.setText(it.unit)
                 cbMakePublic.isChecked = it.isPublic
-                loadCategories(it.category)
+                loadCategories(activity, storeId, categories, categoryIdMap, categoryAdapter, spinnerCategory, it.category)
             }
         } else {
             dialogTitle.text = "Add Item"
             btnTopAction.text = "Add Multiple Items"
             btnTopAction.setOnClickListener {
                 dialog.dismiss()
-                val intent = Intent(activity, AddMultipleItemsActivity::class.java)
-                intent.putExtra("storeId", storeId)
-                intent.putExtra("storeName", storeName)
+                val intent = Intent(activity, AddMultipleItemsActivity::class.java).apply {
+                    putExtra("storeId", storeId)
+                    putExtra("storeName", storeName)
+                }
                 activity.startActivity(intent)
             }
-            cbMakePublic.isChecked = true // Default check in Add mode as shown in screenshot
-            if (productData != null) {
-                loadCategories(productData.category)
-            } else {
-                loadCategories()
-            }
+            cbMakePublic.isChecked = true
+            loadCategories(activity, storeId, categories, categoryIdMap, categoryAdapter, spinnerCategory, productData?.category)
         }
 
-        // Handle Add Category selection
         spinnerCategory.setOnItemClickListener { _, _, position, _ ->
             val selected = categoryAdapter.getItem(position) ?: ""
             if (selected == "Add Category") {
@@ -190,9 +140,7 @@ object AddEditItemDialogHelper {
             val selectedCategory = spinnerCategory.text.toString().trim()
             val isPublicVal = cbMakePublic.isChecked
 
-            if (nameVal.isEmpty() || priceValText.isEmpty() || unitVal.isEmpty() ||
-                selectedCategory.isEmpty() || selectedCategory == "Choose category..." || selectedCategory == "Add Category") {
-                Toast.makeText(activity, "Please complete all fields and select a category.", Toast.LENGTH_SHORT).show()
+            if (!validateInputs(activity, nameVal, priceValText, unitVal, selectedCategory)) {
                 return@setOnClickListener
             }
 
@@ -200,39 +148,15 @@ object AddEditItemDialogHelper {
 
             activity.lifecycleScope.launch {
                 try {
-                    val catName = selectedCategory.uppercase()
-                    var categoryId = categoryIdMap[catName]
-                    if (categoryId.isNullOrBlank()) {
-                        val inserted = SupabaseProvider.client.postgrest.rpc(
-                            "add_category",
-                            buildJsonObject {
-                                put("p_store_id", storeId)
-                                put("p_name", catName)
-                            }
-                        ).decodeList<NewCategoryRow>()
-                        categoryId = inserted.firstOrNull()?.category_id
-                        val normalized = inserted.firstOrNull()?.name ?: catName
-                        if (!categoryId.isNullOrBlank()) {
-                            categoryIdMap[normalized] = categoryId
-                        }
-                    }
-
+                    val categoryId = resolveOrCreateCategoryId(storeId, selectedCategory, categoryIdMap)
                     if (isEditMode) {
                         val productId = productData!!.id
                         val updatePayload = buildJsonObject {
                             put("name", nameVal)
-                            if (descriptionVal != null) {
-                                put("description", descriptionVal)
-                            } else {
-                                put("description", JsonNull)
-                            }
+                            if (descriptionVal != null) put("description", descriptionVal) else put("description", JsonNull)
                             put("price", priceVal)
                             put("unit", unitVal)
-                            if (categoryId != null) {
-                                put("category_id", categoryId)
-                            } else {
-                                put("category_id", JsonNull)
-                            }
+                            if (categoryId != null) put("category_id", categoryId) else put("category_id", JsonNull)
                             put("is_public", isPublicVal)
                         }
                         SupabaseProvider.client.postgrest["products"].update(updatePayload) {
@@ -242,113 +166,21 @@ object AddEditItemDialogHelper {
                         dialog.dismiss()
                         onComplete?.invoke()
                     } else {
-                        // Check if the item already exists in this specific store
-                        val existing = ImportValidationUseCase().fetchExistingProducts(storeId)
-
-                        val targetKey = ImportDraftKeys.productKey(nameVal, descriptionVal, unitVal)
-                        val matchedDbProduct = existing.find { 
-                            ImportDraftKeys.productKey(it.name, it.description, it.unit) == targetKey 
-                        }
-
-                        if (matchedDbProduct != null) {
-                            if (matchedDbProduct.price == priceVal) {
-                                // Show duplicate confirmation dialog
-                                ReusableDialogHelper.showCustomDialog(
-                                    context = activity,
-                                    title = "Duplicate Item Found",
-                                    message = "The item \"$nameVal\" already exists in the list with the same details and price. This duplicate item will be skipped.",
-                                    positiveButtonText = "Re-edit",
-                                    positiveAction = {
-                                        // Keep Add Item dialog open
-                                    },
-                                    negativeButtonText = "Confirm",
-                                    negativeAction = {
-                                        // Confirm: close the Add Item dialog (skip saving)
-                                        dialog.dismiss()
-                                    }
-                                )
-                            } else {
-                                // Show update confirmation dialog
-                                ReusableDialogHelper.showCustomDialog(
-                                    context = activity,
-                                    title = "Update Item Price",
-                                    message = "This item already exists in the list but has a different price. The price will be updated to PHP ${String.format("%.2f", priceVal)} (previously PHP ${String.format("%.2f", matchedDbProduct.price)}). It will not be created/added as a new item. Do you want to proceed?",
-                                    positiveButtonText = "Proceed",
-                                    positiveAction = {
-                                        activity.lifecycleScope.launch {
-                                            try {
-                                                val updatePayload = buildJsonObject {
-                                                    put("name", nameVal)
-                                                    if (descriptionVal != null) {
-                                                        put("description", descriptionVal)
-                                                    } else {
-                                                        put("description", JsonNull)
-                                                    }
-                                                    put("price", priceVal)
-                                                    put("unit", unitVal)
-                                                    if (categoryId != null) {
-                                                        put("category_id", categoryId)
-                                                    } else {
-                                                        put("category_id", JsonNull)
-                                                    }
-                                                    put("is_public", isPublicVal)
-                                                }
-                                                SupabaseProvider.client.postgrest["products"].update(updatePayload) {
-                                                    filter { eq("id", matchedDbProduct.id); eq("store_id", storeId) }
-                                                }
-                                                Toast.makeText(activity, "Product updated.", Toast.LENGTH_SHORT).show()
-                                                dialog.dismiss()
-                                                onComplete?.invoke()
-                                            } catch (e: Exception) {
-                                                Log.e("AddEditItemDialog", "Update failed: ${e.localizedMessage}")
-                                                Toast.makeText(activity, "Unable to update product.", Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    },
-                                    negativeButtonText = "Re-edit",
-                                    negativeAction = {
-                                        // Keep Add Item dialog open
-                                    }
-                                )
-                            }
-                        } else {
-                            // Soft-lock quota check for new items
-                            val tierInfo = SubscriptionManager.fetchStoreSubscriptionTier(storeId)
-                            if (existing.size >= tierInfo.itemsPerStoreLimit) {
-                                SubscriptionManager.showCapacityReachedDialog(activity, "Item", tierInfo.itemsPerStoreLimit)
-                                return@launch
-                            }
-
-                            val result = SupabaseProvider.client.postgrest.rpc(
-                                "add_product",
-                                buildJsonObject {
-                                    put("p_store_id", storeId)
-                                    put("p_category_id", categoryId)
-                                    put("p_name", nameVal)
-                                    put("p_description", descriptionVal ?: "")
-                                    put("p_price", JsonPrimitive(priceVal))
-                                    put("p_unit", unitVal)
-                                }
-                            ).decodeList<MinimalProductReturn>().firstOrNull()
-
-                            if (result != null) {
-                                // Update is_public column
-                                SupabaseProvider.client.postgrest["products"].update(
-                                    buildJsonObject {
-                                        put("is_public", isPublicVal)
-                                    }
-                                ) {
-                                    filter { eq("id", result.product_id); eq("store_id", storeId) }
-                                }
-                            }
-                            Toast.makeText(activity, "Product added.", Toast.LENGTH_SHORT).show()
-                            dialog.dismiss()
-                            onComplete?.invoke()
-                        }
+                        saveNewProductWithChecks(
+                            activity = activity,
+                            storeId = storeId,
+                            dialog = dialog,
+                            nameVal = nameVal,
+                            descriptionVal = descriptionVal,
+                            priceVal = priceVal,
+                            unitVal = unitVal,
+                            categoryId = categoryId,
+                            isPublicVal = isPublicVal,
+                            stockQuantity = null,
+                            lowStockThreshold = null,
+                            onComplete = onComplete
+                        )
                     }
-
-
-
                 } catch (e: Exception) {
                     Log.e("AddEditItemDialog", "Operation failed: ${e.localizedMessage}")
                     Toast.makeText(activity, "Unable to save product.", Toast.LENGTH_SHORT).show()
@@ -357,6 +189,356 @@ object AddEditItemDialogHelper {
         }
 
         dialog.show()
+    }
+
+    /**
+     * VIP POS Add Item dialog (consistent with VIP POS styling + Stock & Low Alert fields).
+     * Shares all category, duplicate-detection, quota, and product-creation logic with Standard Home.
+     */
+    fun showPosAddItemDialog(
+        activity: AppCompatActivity,
+        storeId: String,
+        storeName: String,
+        branchName: String? = null,
+        defaultCategory: String? = null,
+        onComplete: (() -> Unit)? = null
+    ) {
+        val dialog = Dialog(activity)
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val view = LayoutInflater.from(activity).inflate(R.layout.dialog_pos_add_item, null)
+        dialog.setContentView(view)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(false)
+        dialog.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dialog.window?.setLayout(
+            (activity.resources.displayMetrics.widthPixels * 0.94).toInt(),
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+
+        val btnClose = view.findViewById<ImageView>(R.id.btnClosePosAddItem)
+        val tvStoreName = view.findViewById<TextView>(R.id.tvPosAddStoreName)
+        val tvStoreBranch = view.findViewById<TextView>(R.id.tvPosAddStoreBranch)
+        val etName = view.findViewById<EditText>(R.id.etPosItemName)
+        val etDescription = view.findViewById<EditText>(R.id.etPosItemDescription)
+        val layoutCategoryPicker = view.findViewById<View>(R.id.layoutPosCategoryPicker)
+        val spinnerCategory = view.findViewById<AutoCompleteTextView>(R.id.spinnerPosItemCategory)
+        val etPrice = view.findViewById<EditText>(R.id.etPosItemPrice)
+        val etUnit = view.findViewById<EditText>(R.id.etPosItemUnit)
+        val etStock = view.findViewById<EditText>(R.id.etPosItemStock)
+        val etLowAlert = view.findViewById<EditText>(R.id.etPosItemLowAlert)
+        val cbMakePublic = view.findViewById<CheckBox>(R.id.cbPosMakePublic)
+        val btnCancel = view.findViewById<AppCompatButton>(R.id.btnCancelPosAddItem)
+        val btnSave = view.findViewById<AppCompatButton>(R.id.btnSavePosAddItem)
+
+        tvStoreName.text = storeName
+        if (!branchName.isNullOrBlank()) {
+            tvStoreBranch.text = branchName
+        } else {
+            tvStoreBranch.text = "Main Branch"
+            loadStoreBranch(activity, storeId) { branch ->
+                tvStoreBranch.text = branch.ifBlank { "Main Branch" }
+            }
+        }
+        cbMakePublic.isChecked = true
+
+        val categories = mutableListOf<String>()
+        val categoryIdMap = mutableMapOf<String, String>()
+        val categoryAdapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, categories)
+        spinnerCategory.setAdapter(categoryAdapter)
+        loadCategories(
+            activity = activity,
+            storeId = storeId,
+            categories = categories,
+            categoryIdMap = categoryIdMap,
+            adapter = categoryAdapter,
+            spinner = spinnerCategory,
+            selectedCategoryName = defaultCategory?.takeIf { !it.equals("ALL", ignoreCase = true) }
+        )
+
+        val openDropdown = View.OnClickListener {
+            if (categories.isNotEmpty()) {
+                spinnerCategory.showDropDown()
+            }
+        }
+        layoutCategoryPicker.setOnClickListener(openDropdown)
+        spinnerCategory.setOnClickListener(openDropdown)
+
+        spinnerCategory.setOnItemClickListener { _, _, position, _ ->
+            val selected = categoryAdapter.getItem(position) ?: ""
+            if (selected == "Add Category") {
+                spinnerCategory.setText("", false)
+                showAddCategoryDialog(activity, storeId, categories, categoryIdMap, categoryAdapter, spinnerCategory)
+            }
+        }
+
+        btnClose.setOnClickListener { dialog.dismiss() }
+        btnCancel.setOnClickListener { dialog.dismiss() }
+
+        btnSave.setOnClickListener {
+            val nameVal = etName.text.toString().trim()
+            val descriptionVal = etDescription.text.toString().trim().ifBlank { null }
+            val priceValText = etPrice.text.toString().trim()
+            val unitVal = etUnit.text.toString().trim()
+            val selectedCategory = spinnerCategory.text.toString().trim()
+            val stockVal = (etStock.text.toString().trim().toIntOrNull() ?: 0).coerceAtLeast(0)
+            val lowAlertVal = (etLowAlert.text.toString().trim().toIntOrNull() ?: 10).coerceAtLeast(0)
+            val isPublicVal = cbMakePublic.isChecked
+
+            if (!validateInputs(activity, nameVal, priceValText, unitVal, selectedCategory)) {
+                return@setOnClickListener
+            }
+
+            val priceVal = priceValText.toDoubleOrNull() ?: 0.0
+            btnSave.isEnabled = false
+            btnSave.text = "Saving..."
+
+            activity.lifecycleScope.launch {
+                try {
+                    val categoryId = resolveOrCreateCategoryId(storeId, selectedCategory, categoryIdMap)
+                    saveNewProductWithChecks(
+                        activity = activity,
+                        storeId = storeId,
+                        dialog = dialog,
+                        nameVal = nameVal,
+                        descriptionVal = descriptionVal,
+                        priceVal = priceVal,
+                        unitVal = unitVal,
+                        categoryId = categoryId,
+                        isPublicVal = isPublicVal,
+                        stockQuantity = stockVal,
+                        lowStockThreshold = lowAlertVal,
+                        onResetButton = {
+                            btnSave.isEnabled = true
+                            btnSave.text = "Add Item"
+                        },
+                        onComplete = onComplete
+                    )
+                } catch (e: Exception) {
+                    Log.e("AddEditItemDialog", "POS Add Item failed: ${e.localizedMessage}")
+                    btnSave.isEnabled = true
+                    btnSave.text = "Add Item"
+                    Toast.makeText(activity, "Unable to save product.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+        dialog.show()
+    }
+
+    // =========================================================================
+    // Shared Internal Helpers (Zero Duplication Between Standard & VIP POS)
+    // =========================================================================
+
+    private fun validateInputs(
+        activity: AppCompatActivity,
+        nameVal: String,
+        priceValText: String,
+        unitVal: String,
+        selectedCategory: String
+    ): Boolean {
+        if (nameVal.isEmpty() || priceValText.isEmpty() || unitVal.isEmpty() ||
+            selectedCategory.isEmpty() || selectedCategory == "Choose category..." || selectedCategory == "Add Category"
+        ) {
+            Toast.makeText(activity, "Please fill in all fields.", Toast.LENGTH_SHORT).show()
+            return false
+        }
+        return true
+    }
+
+    private fun loadStoreBranch(
+        activity: AppCompatActivity,
+        storeId: String,
+        onLoaded: (String) -> Unit
+    ) {
+        activity.lifecycleScope.launch {
+            try {
+                val result = SupabaseProvider.client.postgrest["stores"].select(Columns.list("branch")) {
+                    filter { eq("id", storeId) }
+                    limit(1)
+                }.decodeList<StoreBranchRow>()
+                onLoaded(result.firstOrNull()?.branch ?: "")
+            } catch (e: Exception) {
+                Log.e("AddEditItemDialog", "Failed to load store branch: ${e.localizedMessage}")
+                onLoaded("")
+            }
+        }
+    }
+
+    private fun loadCategories(
+        activity: AppCompatActivity,
+        storeId: String,
+        categories: MutableList<String>,
+        categoryIdMap: MutableMap<String, String>,
+        adapter: ArrayAdapter<String>,
+        spinner: AutoCompleteTextView,
+        selectedCategoryName: String? = null
+    ) {
+        activity.lifecycleScope.launch {
+            try {
+                val rows = SupabaseProvider.client.postgrest.rpc(
+                    "get_user_categories",
+                    buildJsonObject { put("p_store_id", storeId) }
+                ).decodeList<UserCategoryRow>()
+                categories.clear()
+                categoryIdMap.clear()
+                for (row in rows) {
+                    val nameUp = row.name.trim()
+                    if (nameUp.isNotEmpty() && !categories.contains(nameUp)) {
+                        categories.add(nameUp)
+                        categoryIdMap[nameUp] = row.category_id
+                    }
+                }
+                if (!categories.contains("Add Category")) {
+                    categories.add("Add Category")
+                }
+                adapter.notifyDataSetChanged()
+
+                if (!selectedCategoryName.isNullOrBlank()) {
+                    val index = categories.indexOfFirst {
+                        it.trim().equals(selectedCategoryName.trim(), ignoreCase = true)
+                    }
+                    if (index >= 0) {
+                        spinner.setText(categories[index], false)
+                    } else {
+                        spinner.setText(selectedCategoryName, false)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e("AddEditItemDialog", "Failed to load categories: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    private suspend fun resolveOrCreateCategoryId(
+        storeId: String,
+        selectedCategory: String,
+        categoryIdMap: MutableMap<String, String>
+    ): String? {
+        val catName = selectedCategory.uppercase(Locale.US)
+        var categoryId = categoryIdMap.entries
+            .firstOrNull { it.key.equals(catName, ignoreCase = true) }
+            ?.value
+        if (categoryId.isNullOrBlank()) {
+            val inserted = SupabaseProvider.client.postgrest.rpc(
+                "add_category",
+                buildJsonObject {
+                    put("p_store_id", storeId)
+                    put("p_name", catName)
+                }
+            ).decodeList<NewCategoryRow>()
+            categoryId = inserted.firstOrNull()?.category_id
+            val normalized = inserted.firstOrNull()?.name ?: catName
+            if (!categoryId.isNullOrBlank()) {
+                categoryIdMap[normalized] = categoryId
+            }
+        }
+        return categoryId
+    }
+
+    private suspend fun saveNewProductWithChecks(
+        activity: AppCompatActivity,
+        storeId: String,
+        dialog: Dialog,
+        nameVal: String,
+        descriptionVal: String?,
+        priceVal: Double,
+        unitVal: String,
+        categoryId: String?,
+        isPublicVal: Boolean,
+        stockQuantity: Int?,
+        lowStockThreshold: Int?,
+        onResetButton: (() -> Unit)? = null,
+        onComplete: (() -> Unit)? = null
+    ) {
+        val existing = ImportValidationUseCase().fetchExistingProducts(storeId)
+        val targetKey = ImportDraftKeys.productKey(nameVal, descriptionVal, unitVal)
+        val matchedDbProduct = existing.find {
+            ImportDraftKeys.productKey(it.name, it.description, it.unit) == targetKey
+        }
+
+        if (matchedDbProduct != null) {
+            onResetButton?.invoke()
+            if (matchedDbProduct.price == priceVal) {
+                ReusableDialogHelper.showCustomDialog(
+                    context = activity,
+                    title = "Duplicate Item Found",
+                    message = "The item \"$nameVal\" already exists in the list with the same details and price. This duplicate item will be skipped.",
+                    positiveButtonText = "Re-edit",
+                    positiveAction = {},
+                    negativeButtonText = "Confirm",
+                    negativeAction = { dialog.dismiss() }
+                )
+            } else {
+                ReusableDialogHelper.showCustomDialog(
+                    context = activity,
+                    title = "Update Item Price",
+                    message = "This item already exists in the list but has a different price. The price will be updated to PHP ${String.format(Locale.US, "%.2f", priceVal)} (previously PHP ${String.format(Locale.US, "%.2f", matchedDbProduct.price)}). It will not be created/added as a new item. Do you want to proceed?",
+                    positiveButtonText = "Proceed",
+                    positiveAction = {
+                        activity.lifecycleScope.launch {
+                            try {
+                                val updatePayload = buildJsonObject {
+                                    put("name", nameVal)
+                                    if (descriptionVal != null) put("description", descriptionVal) else put("description", JsonNull)
+                                    put("price", priceVal)
+                                    put("unit", unitVal)
+                                    if (categoryId != null) put("category_id", categoryId) else put("category_id", JsonNull)
+                                    put("is_public", isPublicVal)
+                                    if (stockQuantity != null) put("stock_quantity", stockQuantity)
+                                    if (lowStockThreshold != null) put("low_stock_threshold", lowStockThreshold)
+                                }
+                                SupabaseProvider.client.postgrest["products"].update(updatePayload) {
+                                    filter { eq("id", matchedDbProduct.id); eq("store_id", storeId) }
+                                }
+                                Toast.makeText(activity, "Product updated.", Toast.LENGTH_SHORT).show()
+                                dialog.dismiss()
+                                onComplete?.invoke()
+                            } catch (e: Exception) {
+                                Log.e("AddEditItemDialog", "Update failed: ${e.localizedMessage}")
+                                Toast.makeText(activity, "Unable to update product.", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    },
+                    negativeButtonText = "Re-edit",
+                    negativeAction = {}
+                )
+            }
+            return
+        }
+
+        val tierInfo = SubscriptionManager.fetchStoreSubscriptionTier(storeId)
+        if (existing.size >= tierInfo.itemsPerStoreLimit) {
+            onResetButton?.invoke()
+            SubscriptionManager.showCapacityReachedDialog(activity, "Item", tierInfo.itemsPerStoreLimit)
+            return
+        }
+
+        val result = SupabaseProvider.client.postgrest.rpc(
+            "add_product",
+            buildJsonObject {
+                put("p_store_id", storeId)
+                put("p_category_id", categoryId)
+                put("p_name", nameVal)
+                put("p_description", descriptionVal ?: "")
+                put("p_price", JsonPrimitive(priceVal))
+                put("p_unit", unitVal)
+            }
+        ).decodeList<MinimalProductReturn>().firstOrNull()
+
+        if (result != null) {
+            SupabaseProvider.client.postgrest["products"].update(
+                buildJsonObject {
+                    put("is_public", isPublicVal)
+                    if (stockQuantity != null) put("stock_quantity", stockQuantity)
+                    if (lowStockThreshold != null) put("low_stock_threshold", lowStockThreshold)
+                }
+            ) {
+                filter { eq("id", result.product_id); eq("store_id", storeId) }
+            }
+        }
+        Toast.makeText(activity, "Product added.", Toast.LENGTH_SHORT).show()
+        dialog.dismiss()
+        onComplete?.invoke()
     }
 
     private fun showAddCategoryDialog(
@@ -375,21 +557,19 @@ object AddEditItemDialogHelper {
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.setCanceledOnTouchOutside(false)
 
-        val input = view.findViewById<android.widget.EditText>(R.id.inputCategory)
+        val input = view.findViewById<EditText>(R.id.inputCategory)
         val btnAdd = view.findViewById<Button>(R.id.btnAdd)
         val btnBack = view.findViewById<Button>(R.id.btnBack)
-        view.findViewById<TextView>(R.id.title)?.let {
-            it.text = "Add Category"
-        }
+        view.findViewById<TextView>(R.id.title)?.let { it.text = "Add Category" }
 
         if (btnAdd == null || btnBack == null || input == null) {
-            Toast.makeText(activity, "Failed to initialize category dialog.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(activity, "Could not open categories.", Toast.LENGTH_SHORT).show()
             return
         }
 
         btnAdd.setOnClickListener {
             val categoryRaw = input.text.toString().trim()
-            val category = categoryRaw.uppercase()
+            val category = categoryRaw.uppercase(Locale.US)
             if (category.isNotEmpty()) {
                 activity.lifecycleScope.launch {
                     try {

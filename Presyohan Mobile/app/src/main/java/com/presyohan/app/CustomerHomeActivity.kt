@@ -1436,7 +1436,7 @@ class CustomerHomeActivity : AppCompatActivity() {
             cameraSearchLauncher.launch(uri)
         } catch (e: Exception) {
             Log.e("CustomerHome", "Error launching camera: ${e.message}")
-            Toast.makeText(this, "Unable to open camera: ${e.message}", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Could not open camera.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -1553,7 +1553,7 @@ class CustomerHomeActivity : AppCompatActivity() {
                     btnBackToLocalStoresTop.visibility = View.VISIBLE
                     Toast.makeText(
                         this@CustomerHomeActivity,
-                        "AI recognition service busy: ${e.localizedMessage ?: "Please try again"}",
+                        UiErrorFormatter.toUserMessage(e, "Service busy. Try again."),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -2087,7 +2087,7 @@ class CustomerHomeActivity : AppCompatActivity() {
                 } catch (e: Exception) {
                     e.printStackTrace()
                     runOnUiThread {
-                        Toast.makeText(this@CustomerHomeActivity, "Search error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@CustomerHomeActivity, UiErrorFormatter.toUserMessage(e, "Could not search right now."), Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -2517,7 +2517,7 @@ class CustomerHomeActivity : AppCompatActivity() {
                     loadCustomerData(showShimmer = true)
                 }
                 if (!handled) {
-                    Toast.makeText(this@CustomerHomeActivity, "Error loading data: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@CustomerHomeActivity, UiErrorFormatter.toUserMessage(e, "Could not load data."), Toast.LENGTH_SHORT).show()
                 }
             } finally {
                 swipeRefreshLayout.isRefreshing = false

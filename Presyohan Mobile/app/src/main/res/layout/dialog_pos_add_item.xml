@@ -1,0 +1,403 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VIP POS Add Item Modal (Consistent with VIP POS dialogs + Inventory fields) -->
+<ScrollView
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:fillViewport="true"
+    android:scrollbars="none">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_pos_card_white"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <!-- Header -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tvPosAddItemTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Add Item"
+                android:textColor="@color/presyo_darkblue"
+                android:textSize="17sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:id="@+id/btnClosePosAddItem"
+                android:layout_width="24dp"
+                android:layout_height="24dp"
+                android:src="@drawable/icon_close"
+                app:tint="#94A3B8"
+                android:contentDescription="Close"
+                android:background="?attr/selectableItemBackgroundBorderless" />
+        </LinearLayout>
+
+        <!-- Store Brief & Disabled Add Multiple Items Button -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_pos_product_card"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:padding="12dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="14dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingEnd="8dp">
+
+                <TextView
+                    android:id="@+id/tvPosAddStoreName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Store Name"
+                    android:textColor="@color/presyo_orange"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:maxLines="1"
+                    android:ellipsize="end" />
+
+                <TextView
+                    android:id="@+id/tvPosAddStoreBranch"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Main Branch"
+                    android:textColor="#64748B"
+                    android:textSize="11sp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
+                    android:layout_marginTop="1dp" />
+            </LinearLayout>
+
+            <!-- Kept intentionally disabled/unclickable until VIP Add Multiple Items is implemented -->
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnPosAddMultiple"
+                android:layout_width="wrap_content"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_pos_pill_inactive"
+                android:stateListAnimator="@null"
+                android:text="Add Multiple Items"
+                android:textAllCaps="false"
+                android:textColor="#94A3B8"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:paddingHorizontal="10dp"
+                android:alpha="0.65"
+                android:enabled="false"
+                android:clickable="false"
+                android:focusable="false" />
+        </LinearLayout>
+
+        <!-- Item Name -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Item Name"
+            android:textColor="#64748B"
+            android:textSize="11sp" />
+
+        <EditText
+            android:id="@+id/etPosItemName"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_pos_product_card"
+            android:hint="e.g. Bottled Water"
+            android:inputType="textCapWords"
+            android:textColor="@color/presyo_darkblue"
+            android:textColorHint="#94A3B8"
+            android:textSize="14sp"
+            android:singleLine="true"
+            android:paddingHorizontal="12dp"
+            android:layout_marginTop="4dp" />
+
+        <!-- Description -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Description (Optional)"
+            android:textColor="#64748B"
+            android:textSize="11sp"
+            android:layout_marginTop="10dp" />
+
+        <EditText
+            android:id="@+id/etPosItemDescription"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_pos_product_card"
+            android:hint="e.g. Purified Drinking Water"
+            android:inputType="textCapSentences"
+            android:textColor="@color/presyo_darkblue"
+            android:textColorHint="#94A3B8"
+            android:textSize="14sp"
+            android:singleLine="true"
+            android:paddingHorizontal="12dp"
+            android:layout_marginTop="4dp" />
+
+        <!-- Category Dropdown -->
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Category"
+            android:textColor="#64748B"
+            android:textSize="11sp"
+            android:layout_marginTop="10dp" />
+
+        <LinearLayout
+            android:id="@+id/layoutPosCategoryPicker"
+            android:layout_width="match_parent"
+            android:layout_height="44dp"
+            android:background="@drawable/bg_pos_product_card"
+            android:orientation="horizontal"
+            android:gravity="center_vertical"
+            android:paddingHorizontal="12dp"
+            android:layout_marginTop="4dp">
+
+            <AutoCompleteTextView
+                android:id="@+id/spinnerPosItemCategory"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@null"
+                android:hint="Select category"
+                android:inputType="none"
+                android:focusable="false"
+                android:cursorVisible="false"
+                android:textColor="@color/presyo_teal"
+                android:textColorHint="#94A3B8"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+
+            <ImageView
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:src="@drawable/icon_arrow_right"
+                android:rotation="90"
+                app:tint="@color/presyo_teal"
+                android:contentDescription="Select Category" />
+        </LinearLayout>
+
+        <!-- Price & Unit Side-by-Side -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="10dp">
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1.15"
+                android:orientation="vertical"
+                android:layout_marginEnd="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Price (₱)"
+                    android:textColor="#64748B"
+                    android:textSize="11sp" />
+
+                <EditText
+                    android:id="@+id/etPosItemPrice"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_pos_product_card"
+                    android:inputType="numberDecimal"
+                    android:hint="0.00"
+                    android:textColor="@color/presyo_darkblue"
+                    android:textColorHint="#94A3B8"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:paddingHorizontal="12dp"
+                    android:layout_marginTop="4dp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="0.85"
+                android:orientation="vertical"
+                android:layout_marginStart="6dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Unit"
+                    android:textColor="#64748B"
+                    android:textSize="11sp" />
+
+                <EditText
+                    android:id="@+id/etPosItemUnit"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_pos_product_card"
+                    android:inputType="text"
+                    android:hint="e.g. 500 ml, pc"
+                    android:textColor="@color/presyo_darkblue"
+                    android:textColorHint="#94A3B8"
+                    android:textSize="14sp"
+                    android:singleLine="true"
+                    android:paddingHorizontal="12dp"
+                    android:layout_marginTop="4dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Inventory Section: Stock Quantity & Low Alert At -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_pos_hero_card"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:layout_marginTop="12dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Inventory Tracking"
+                android:textColor="@color/presyo_darkblue"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:layout_marginBottom="8dp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1.15"
+                    android:orientation="vertical"
+                    android:layout_marginEnd="6dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Initial Stock"
+                        android:textColor="#64748B"
+                        android:textSize="11sp" />
+
+                    <EditText
+                        android:id="@+id/etPosItemStock"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_pos_card_white"
+                        android:inputType="number"
+                        android:hint="0"
+                        android:textColor="@color/presyo_darkblue"
+                        android:textColorHint="#94A3B8"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:paddingHorizontal="12dp"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="0.85"
+                    android:orientation="vertical"
+                    android:layout_marginStart="6dp">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Low Alert At"
+                        android:textColor="#64748B"
+                        android:textSize="11sp" />
+
+                    <EditText
+                        android:id="@+id/etPosItemLowAlert"
+                        android:layout_width="match_parent"
+                        android:layout_height="42dp"
+                        android:background="@drawable/bg_pos_card_white"
+                        android:inputType="number"
+                        android:hint="10"
+                        android:text="10"
+                        android:textColor="@color/presyo_darkblue"
+                        android:textColorHint="#94A3B8"
+                        android:textSize="15sp"
+                        android:textStyle="bold"
+                        android:paddingHorizontal="12dp"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Near Low warns at this count; Low Stock warns at half or less."
+                android:textColor="#64748B"
+                android:textSize="10.5sp"
+                android:layout_marginTop="6dp" />
+        </LinearLayout>
+
+        <!-- Make it Public Checkbox -->
+        <CheckBox
+            android:id="@+id/cbPosMakePublic"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:button="@null"
+            android:drawableStart="@drawable/selector_public_checkbox"
+            android:drawablePadding="10dp"
+            android:text="Make it Public"
+            android:textColor="#475569"
+            android:textSize="13sp"
+            android:gravity="center_vertical" />
+
+        <!-- Action Buttons -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:layout_marginTop="16dp">
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnCancelPosAddItem"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pos_btn_delete"
+                android:stateListAnimator="@null"
+                android:text="Cancel"
+                android:textAllCaps="false"
+                android:textColor="@color/presyo_teal"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:layout_marginEnd="6dp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnSavePosAddItem"
+                android:layout_width="0dp"
+                android:layout_height="44dp"
+                android:layout_weight="1.5"
+                android:background="@drawable/button_round"
+                android:backgroundTint="@color/presyo_orange"
+                android:stateListAnimator="@null"
+                android:text="Add Item"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                android:layout_marginStart="6dp" />
+        </LinearLayout>
+
+    </LinearLayout>
+</ScrollView>

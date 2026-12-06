@@ -242,13 +242,13 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun applySubscriptionDisplay(tierId: String) {
-        when (tierId.lowercase()) {
-            "pro" -> {
+        when {
+            tierId.equals("pro", ignoreCase = true) -> {
                 tvSubscriptionBadge.visibility = View.GONE
                 imgSubscriptionIcon.visibility = View.VISIBLE
                 imgSubscriptionIcon.setImageResource(R.drawable.icon_pro)
             }
-            "vip" -> {
+            SubscriptionManager.isVipTier(tierId) -> {
                 tvSubscriptionBadge.visibility = View.GONE
                 imgSubscriptionIcon.visibility = View.VISIBLE
                 imgSubscriptionIcon.setImageResource(R.drawable.icon_vip)

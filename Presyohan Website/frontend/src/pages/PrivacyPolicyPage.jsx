@@ -158,7 +158,7 @@ export default function PrivacyPolicyPage() {
               <strong>Google Gemini API:</strong> Used for ephemeral optical character recognition (OCR) and structured parsing of receipt photos. Images sent for AI parsing are processed in real-time and are <em>not retained</em> by Google to train foundation models.
             </li>
             <li>
-              <strong>PayMongo:</strong> PCI-DSS Level 1 compliant payment processor handling web checkout transactions (GCash, Maya, Cards, QR Ph). Presyohan never stores or sees your raw credit card numbers or e-wallet PINs.
+              <strong>Google Play Billing:</strong> Processes in-app subscriptions and renewals on Android (including GCash, Maya, carrier billing, and cards supported by Google Play). Presyohan never stores or sees your payment credentials.
             </li>
           </ul>
         </section>

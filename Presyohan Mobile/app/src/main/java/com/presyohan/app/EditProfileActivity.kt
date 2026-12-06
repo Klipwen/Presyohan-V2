@@ -219,7 +219,7 @@ class EditProfileActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
-                Toast.makeText(this@EditProfileActivity, "Error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@EditProfileActivity, UiErrorFormatter.toUserMessage(e, "Could not update username."), Toast.LENGTH_SHORT).show()
                 loadUserProfile()
             } finally {
                 LoadingOverlayHelper.hide(loadingOverlay)
@@ -248,7 +248,7 @@ class EditProfileActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
-                Toast.makeText(this@EditProfileActivity, "Error loading image: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@EditProfileActivity, "Could not load image.", Toast.LENGTH_SHORT).show()
             } finally {
                 LoadingOverlayHelper.hide(loadingOverlay)
             }
@@ -287,14 +287,14 @@ class EditProfileActivity : AppCompatActivity() {
                             error(R.drawable.avatar_default)
                         }
                     } else {
-                        Toast.makeText(this@EditProfileActivity, "Failed to update profile record", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@EditProfileActivity, "Could not update profile.", Toast.LENGTH_SHORT).show()
                     }
                 } else {
-                    Toast.makeText(this@EditProfileActivity, "Failed to upload avatar to storage", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@EditProfileActivity, "Could not upload photo.", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
-                Toast.makeText(this@EditProfileActivity, "Error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@EditProfileActivity, UiErrorFormatter.toUserMessage(e, "Could not upload photo."), Toast.LENGTH_SHORT).show()
             } finally {
                 LoadingOverlayHelper.hide(loadingOverlay)
             }

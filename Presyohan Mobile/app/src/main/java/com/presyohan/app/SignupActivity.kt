@@ -151,12 +151,12 @@ class SignupActivity : androidx.appcompat.app.AppCompatActivity() {
                         }
                     )
                 } catch (e: Exception) {
-                    val msg = e.localizedMessage ?: "Unknown error"
+                    val msg = e.localizedMessage ?: ""
                     FieldStateHelper.setErrorState(layoutEmail, emailEditText, android.graphics.Color.parseColor("#FB8500"))
                     if (msg.contains("already registered", ignoreCase = true) || msg.contains("already exists", ignoreCase = true)) {
-                        Toast.makeText(this@SignupActivity, "Unable to sign up. Email may already be in use.", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@SignupActivity, "Email is already in use.", Toast.LENGTH_SHORT).show()
                     } else {
-                        Toast.makeText(this@SignupActivity, "Sign-up failed: $msg", Toast.LENGTH_LONG).show()
+                        Toast.makeText(this@SignupActivity, UiErrorFormatter.toUserMessage(e, "Sign-up failed. Try again."), Toast.LENGTH_SHORT).show()
                     }
                 }
                 LoadingOverlayHelper.hide(loadingOverlay)

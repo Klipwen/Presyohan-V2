@@ -15,7 +15,6 @@ import ProfilePage from './pages/ProfilePage.jsx'
 import AdminGatekeeper from './pages/AdminGatekeeper.jsx'
 import AdminDashboard from './pages/AdminDashboard.jsx'
 import AdminRouteGuard from './components/auth/AdminRouteGuard.jsx'
-import SubscriptionCheckout from './pages/SubscriptionCheckout.jsx'
 import AccountDeletionPage from './pages/AccountDeletionPage.jsx'
 import PrivacyPolicyPage from './pages/PrivacyPolicyPage.jsx'
 
@@ -60,9 +59,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
           <Route path="/contact" element={<ContactPage />} />
           {/* Protected profile page */}
           <Route path="/profile" element={<ProfilePage />} />
-          
-          {/* Subscription checkout page */}
-          <Route path="/checkout" element={<SubscriptionCheckout />} />
           
           {/* Account deletion pages */}
           <Route path="/delete-account" element={<AccountDeletionPage />} />

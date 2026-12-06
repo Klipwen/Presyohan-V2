@@ -112,7 +112,7 @@ class AccountSecurityActivity : AppCompatActivity() {
                 startActivity(browserIntent)
             } catch (e: Exception) {
                 e.printStackTrace()
-                Toast.makeText(this, "Could not open browser: ${e.message}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "Could not open browser.", Toast.LENGTH_SHORT).show()
             }
         }
 
@@ -302,7 +302,7 @@ class AccountSecurityActivity : AppCompatActivity() {
 
             } catch (e: Exception) {
                 LoadingOverlayHelper.hide(loadingOverlay)
-                Toast.makeText(this@AccountSecurityActivity, "Failed to update password: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AccountSecurityActivity, UiErrorFormatter.toUserMessage(e, "Could not update password."), Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -367,7 +367,7 @@ class AccountSecurityActivity : AppCompatActivity() {
                 finish()
             } catch (e: Exception) {
                 LoadingOverlayHelper.hide(loadingOverlay)
-                Toast.makeText(this@AccountSecurityActivity, "Error deleting account: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AccountSecurityActivity, UiErrorFormatter.toUserMessage(e, "Could not delete account."), Toast.LENGTH_SHORT).show()
             }
         }
     }

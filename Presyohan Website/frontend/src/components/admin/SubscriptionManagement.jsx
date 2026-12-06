@@ -2,6 +2,107 @@ import React, { useState, useEffect } from 'react';
 import { supabase } from '../../config/supabaseClient';
 import SubscriptionOverrideModal from './SubscriptionOverrideModal.jsx';
 
+export const TIER_ORDER_MAP = {
+  free: 1,
+  pro: 2,
+  vip: 3,
+  vip_multi: 4,
+  vip_chain: 5
+};
+
+export const isVipTierId = (tierId) => {
+  const id = (tierId || '').toLowerCase();
+  return id === 'vip' || id === 'vip_multi' || id === 'vip_chain';
+};
+
+export const getTierTagLabel = (tierId) => {
+  const id = (tierId || 'free').toLowerCase();
+  if (id === 'vip_chain') return 'VIP CHAIN';
+  if (id === 'vip_multi') return 'VIP MULTI';
+  if (id === 'vip') return 'VIP SINGLE';
+  if (id === 'pro') return 'PRO';
+  return 'FREE';
+};
+
+export const formatPosSlots = (count) => {
+  const n = Number(count ?? 0);
+  if (n >= 999999) return 'Unlimited POS Stores';
+  if (n <= 0) return '0 (No POS)';
+  return n === 1 ? '1 POS Store' : `Up to ${n} POS Stores`;
+};
+
+const getTierPalette = (tierId) => {
+  const id = (tierId || 'free').toLowerCase();
+  if (id === 'vip_chain') {
+    return {
+      border: '#0F766E',
+      accent: '#0F766E',
+      titleColor: '#064E3B',
+      bannerBg: 'linear-gradient(135deg, #CCFBF1 0%, #99F6E4 100%)',
+      pillBg: '#0F766E',
+      pillLabel: 'VIP CHAIN 👑',
+      shadow: '0 16px 36px -8px rgba(15, 118, 110, 0.22)',
+      chipBg: '#CCFBF1',
+      mobileBorder: '#0F766E',
+      mobileDivider: '#5EEAD4'
+    };
+  }
+  if (id === 'vip_multi') {
+    return {
+      border: '#0891B2',
+      accent: '#0891B2',
+      titleColor: '#164E63',
+      bannerBg: 'linear-gradient(135deg, #E0F2FE 0%, #BAE6FD 100%)',
+      pillBg: '#0891B2',
+      pillLabel: 'VIP MULTI 🏪',
+      shadow: '0 16px 36px -8px rgba(8, 145, 178, 0.18)',
+      chipBg: '#E0F2FE',
+      mobileBorder: '#0891B2',
+      mobileDivider: '#7DD3FC'
+    };
+  }
+  if (id === 'vip') {
+    return {
+      border: '#00897B',
+      accent: '#00897B',
+      titleColor: '#064E3B',
+      bannerBg: 'linear-gradient(135deg, #E6FFFA 0%, #B2F5EA 100%)',
+      pillBg: '#00897B',
+      pillLabel: 'VIP SINGLE 💎',
+      shadow: '0 16px 36px -8px rgba(0, 137, 123, 0.16)',
+      chipBg: '#E6FFFA',
+      mobileBorder: '#219EBC',
+      mobileDivider: '#99F6E4'
+    };
+  }
+  if (id === 'pro') {
+    return {
+      border: '#FB8500',
+      accent: '#FB8500',
+      titleColor: '#9A3412',
+      bannerBg: 'linear-gradient(135deg, #FFF5EB 0%, #FFEDD5 100%)',
+      pillBg: '#FB8500',
+      pillLabel: 'PRO TIER ⭐',
+      shadow: '0 16px 36px -8px rgba(251, 133, 0, 0.16)',
+      chipBg: '#FFF3E0',
+      mobileBorder: '#FB8500',
+      mobileDivider: '#FED7AA'
+    };
+  }
+  return {
+    border: '#E2E8F0',
+    accent: '#475569',
+    titleColor: '#0F172A',
+    bannerBg: '#F8FAFC',
+    pillBg: '#64748B',
+    pillLabel: 'FREE TIER 🎁',
+    shadow: '0 6px 20px rgba(0,0,0,0.03)',
+    chipBg: '#F1F5F9',
+    mobileBorder: '#DDDDDD',
+    mobileDivider: '#E5E7EB'
+  };
+};
+
 export const isPromoActive = (tier) => {
   if (!tier) return false;
   const hasPromo = (tier.discount_percent > 0) || (tier.promo_price !== null && tier.promo_price !== undefined && tier.promo_price !== '') || (tier.trial_days > 0) || Boolean(tier.promo_badge);
@@ -88,7 +189,7 @@ export const mergeTierWithDefaults = (def, fromDb) => {
   result.description = val(fromDb.description, def.description);
 
   [
-    'max_stores', 'max_items_per_store', 'max_staff_per_store', 'max_categories_per_store',
+    'max_stores', 'max_pos_stores', 'max_items_per_store', 'max_staff_per_store', 'max_categories_per_store',
     'max_ai_parses_per_day', 'max_photo_scans_per_day', 'max_suki_partners',
     'max_presyohan_stores', 'max_internet_searches_per_day'
   ].forEach(key => {
@@ -132,6 +233,7 @@ const DEFAULT_TIERS = [
     trial_days: 0,
     display_order: 1,
     max_stores: 1,
+    max_pos_stores: 0,
     max_items_per_store: 100,
     max_staff_per_store: 3,
     max_categories_per_store: 10,
@@ -146,6 +248,7 @@ const DEFAULT_TIERS = [
     has_price_cloning: false,
     has_customer_pairing: false,
     has_priority_support: false,
+    description: 'Ideal for micro sari-sari stores & single vendors (Standard Store only).',
     merchant_benefits: ["1 Store Branch", "3 Staffs / Store", "10 Categories / Store", "100 Items / Store", "3 AI Parses / day", "Convert as Notes"],
     customer_benefits: ["Suking Tindahan Partners: 5 Partners", "Presyohan Store Limit: 5 Stores", "Internet Search Quota: 3 Searches / day"]
   },
@@ -164,6 +267,7 @@ const DEFAULT_TIERS = [
     trial_days: 7,
     display_order: 2,
     max_stores: 10,
+    max_pos_stores: 0,
     max_items_per_store: 500,
     max_staff_per_store: 10,
     max_categories_per_store: 25,
@@ -178,24 +282,26 @@ const DEFAULT_TIERS = [
     has_price_cloning: true,
     has_customer_pairing: true,
     has_priority_support: false,
+    description: 'Ideal for growing single & multi-branch retail stores (Standard Store + Power Tools).',
     merchant_benefits: ["Up to 10 Stores", "10 Staffs / Store", "25 Categories / Store", "500 Items / Store", "10 AI Parses / day", "Unlocked Customer Pairing (suki)", "Convert to PDF", "Convert to Excel", "Price Cloning & Export"],
     customer_benefits: ["Suking Tindahan Partners: 15 Partners", "Presyohan Store Limit: 15 Stores", "Internet Search Quota: 15 Searches / day"]
   },
   {
     tier_id: 'vip',
-    name: 'VIP Tier',
+    name: 'VIP Single',
     price: 299,
     discount_percent: 0,
     promo_price: null,
-    promo_badge: 'BEST VALUE',
+    promo_badge: '1 POS STORE',
     promo_start_at: null,
     promo_end_at: null,
     promo_expiry_label: null,
-    cta_button_text: 'UPGRADE TO VIP (₱299/MO)',
+    cta_button_text: 'UPGRADE TO VIP SINGLE (₱299/MO)',
     billing_period: 'month',
     trial_days: 0,
     display_order: 3,
     max_stores: 999999,
+    max_pos_stores: 1,
     max_items_per_store: 999999,
     max_staff_per_store: 999999,
     max_categories_per_store: 999999,
@@ -210,7 +316,76 @@ const DEFAULT_TIERS = [
     has_price_cloning: true,
     has_customer_pairing: true,
     has_priority_support: true,
-    merchant_benefits: ["Unlimited Stores", "Unlimited Staff / Store", "Unlimited Categories / Store", "Unlimited Items / Store", "50 AI Parses / day", "Unlimited Customer Pairing (suki)", "Unlimited PDF & Excel Exports", "Unlimited Price Cloning", "24/7 VIP Priority Support"],
+    description: 'Unlocks full POS System (Counter Checkout, Stock, Utang & Reports) for 1 Upgraded Store.',
+    merchant_benefits: ["1 Upgraded POS Store", "Full Counter Checkout & E-Receipts", "Live Inventory & Stock Auto-Deduct", "Lista Utang Ledger & Expenses", "Unlimited Stores, Items & Staff", "50 AI Parses / day", "24/7 VIP Priority Support"],
+    customer_benefits: ["Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"]
+  },
+  {
+    tier_id: 'vip_multi',
+    name: 'VIP Multi',
+    price: 499,
+    discount_percent: 0,
+    promo_price: null,
+    promo_badge: 'MULTI-BRANCH POS',
+    promo_start_at: null,
+    promo_end_at: null,
+    promo_expiry_label: null,
+    cta_button_text: 'UPGRADE TO VIP MULTI (₱499/MO)',
+    billing_period: 'month',
+    trial_days: 0,
+    display_order: 4,
+    max_stores: 999999,
+    max_pos_stores: 3,
+    max_items_per_store: 999999,
+    max_staff_per_store: 999999,
+    max_categories_per_store: 999999,
+    max_ai_parses_per_day: 50,
+    max_photo_scans_per_day: 50,
+    max_suki_partners: 999999,
+    max_presyohan_stores: 999999,
+    max_internet_searches_per_day: 999999,
+    has_excel_export: true,
+    has_pdf_export: true,
+    has_notes_export: true,
+    has_price_cloning: true,
+    has_customer_pairing: true,
+    has_priority_support: true,
+    description: 'Full POS System for growing multi-branch owners with flexible upgraded store slots.',
+    merchant_benefits: ["Up to 3 Upgraded POS Stores", "Full Counter Checkout & E-Receipts", "Live Inventory & Stock Auto-Deduct", "Lista Utang Ledger & Store Expenses", "Unlimited Stores, Items & Staff", "50 AI Parses / day", "Unlimited PDF & Excel Exports", "24/7 VIP Priority Support"],
+    customer_benefits: ["Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"]
+  },
+  {
+    tier_id: 'vip_chain',
+    name: 'VIP Chain',
+    price: 899,
+    discount_percent: 0,
+    promo_price: null,
+    promo_badge: 'UNLIMITED POS',
+    promo_start_at: null,
+    promo_end_at: null,
+    promo_expiry_label: null,
+    cta_button_text: 'UPGRADE TO VIP CHAIN (₱899/MO)',
+    billing_period: 'month',
+    trial_days: 0,
+    display_order: 5,
+    max_stores: 999999,
+    max_pos_stores: 999999,
+    max_items_per_store: 999999,
+    max_staff_per_store: 999999,
+    max_categories_per_store: 999999,
+    max_ai_parses_per_day: 100,
+    max_photo_scans_per_day: 100,
+    max_suki_partners: 999999,
+    max_presyohan_stores: 999999,
+    max_internet_searches_per_day: 999999,
+    has_excel_export: true,
+    has_pdf_export: true,
+    has_notes_export: true,
+    has_price_cloning: true,
+    has_customer_pairing: true,
+    has_priority_support: true,
+    description: 'Unlimited Upgraded POS Stores for high-volume chains & enterprise store owners.',
+    merchant_benefits: ["Unlimited Upgraded POS Stores", "Auto-Unlock POS on Every New Branch", "Full Counter Checkout & E-Receipts", "Live Inventory & Stock Auto-Deduct", "Lista Utang Ledger & Net Profit Reports", "100 AI Parses / day", "Unlimited PDF & Excel Exports", "24/7 VIP Priority Support"],
     customer_benefits: ["Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"]
   }
 ];
@@ -269,9 +444,8 @@ export default function SubscriptionManagement() {
         }
       });
 
-      // Sort by fixed order: free (1), pro (2), vip (3)
-      const orderMap = { free: 1, pro: 2, vip: 3 };
-      mergedTiers.sort((a, b) => (orderMap[a.tier_id] || (a.display_order ?? 99)) - (orderMap[b.tier_id] || (b.display_order ?? 99)));
+      // Sort by fixed 5-tier order: free (1), pro (2), vip (3), vip_multi (4), vip_chain (5)
+      mergedTiers.sort((a, b) => (TIER_ORDER_MAP[a.tier_id] || (a.display_order ?? 99)) - (TIER_ORDER_MAP[b.tier_id] || (b.display_order ?? 99)));
 
       setTiers(mergedTiers);
 
@@ -288,7 +462,8 @@ export default function SubscriptionManagement() {
           stores (
             id,
             name,
-            branch
+            branch,
+            is_pos_upgraded
           )
         `);
       setStoreMembers(memberData || []);
@@ -318,8 +493,9 @@ export default function SubscriptionManagement() {
         cta_button_text: editingTier.cta_button_text || null,
         billing_period: editingTier.billing_period || 'month',
         trial_days: Number(editingTier.trial_days || 0),
-        display_order: Number(editingTier.display_order || 1),
+        display_order: Number(editingTier.display_order || TIER_ORDER_MAP[editingTier.tier_id] || 1),
         max_stores: Number(editingTier.max_stores || 1),
+        max_pos_stores: Math.max(0, Number(editingTier.max_pos_stores ?? 0)),
         max_items_per_store: Number(editingTier.max_items_per_store || 100),
         max_staff_per_store: Number(editingTier.max_staff_per_store || 1),
         max_categories_per_store: Number(editingTier.max_categories_per_store || 10),
@@ -346,11 +522,10 @@ export default function SubscriptionManagement() {
 
       if (error) throw error;
 
-      // Update local state immediately so all tiers stay present without flickering or disappearing
+      // Update local state immediately so all 5 tiers stay present without flickering or disappearing
       setTiers(prev => {
         const updated = prev.map(t => t.tier_id === editingTier.tier_id ? { ...t, ...editingTier } : t);
-        const orderMap = { free: 1, pro: 2, vip: 3 };
-        return updated.sort((a, b) => (orderMap[a.tier_id] || (a.display_order ?? 99)) - (orderMap[b.tier_id] || (b.display_order ?? 99)));
+        return updated.sort((a, b) => (TIER_ORDER_MAP[a.tier_id] || (a.display_order ?? 99)) - (TIER_ORDER_MAP[b.tier_id] || (b.display_order ?? 99)));
       });
 
       alert(`Success! Updated ${editingTier.name} subscription parameters.`);
@@ -478,9 +653,10 @@ export default function SubscriptionManagement() {
       return t;
     });
 
-    const proInfo = effectiveTiers.find(t => t.tier_id === 'pro') || {};
-    const vipInfo = effectiveTiers.find(t => t.tier_id === 'vip') || {};
-    const freeInfo = effectiveTiers.find(t => t.tier_id === 'free') || {};
+    const previewOrder = ['pro', 'vip', 'vip_multi', 'vip_chain', 'free'];
+    const orderedPreviewTiers = previewOrder
+      .map(id => effectiveTiers.find(t => t.tier_id === id))
+      .filter(Boolean);
 
     const computePrices = (tierObj) => {
       const basePrice = tierObj.price || 0;
@@ -505,15 +681,15 @@ export default function SubscriptionManagement() {
 
     const getEffectiveMobileBadge = (info) => {
       const active = isPromoActive(info);
-      if (!active) return info.tier_id === 'vip' ? 'BEST VALUE' : info.tier_id === 'pro' ? 'STANDARD PLAN' : 'BASIC PLAN';
+      if (!active) {
+        if (info.tier_id === 'vip_chain') return 'UNLIMITED POS';
+        if (info.tier_id === 'vip_multi') return formatPosSlots(info.max_pos_stores).toUpperCase();
+        if (info.tier_id === 'vip') return '1 POS STORE';
+        if (info.tier_id === 'pro') return 'STANDARD PLAN';
+        return 'BASIC PLAN';
+      }
       return info.promo_badge || (info.discount_percent > 0 ? `${info.discount_percent}% OFF` : info.trial_days > 0 ? `${info.trial_days} DAYS TRIAL` : 'SPECIAL OFFER');
     };
-
-
-
-    const proPricing = computePrices(proInfo);
-    const vipPricing = computePrices(vipInfo);
-    const freePricing = computePrices(freeInfo);
 
     const activeEditId = currentEditing?.tier_id;
 
@@ -531,7 +707,7 @@ export default function SubscriptionManagement() {
         {/* Phone Notch & Speaker Bezel */}
         <div style={{
           display: 'flex',
-          justify: 'center',
+          justifyContent: 'center',
           marginBottom: '8px',
           position: 'relative'
         }}>
@@ -542,7 +718,7 @@ export default function SubscriptionManagement() {
             borderBottomLeftRadius: '10px',
             borderBottomRightRadius: '10px',
             display: 'flex',
-            justify: 'center',
+            justifyContent: 'center',
             alignItems: 'center',
             gap: '8px'
           }}>
@@ -551,7 +727,7 @@ export default function SubscriptionManagement() {
           </div>
         </div>
 
-        {/* Screen Content Wrapper - ONLY 3 CARDS WITHOUT ACTIVE SUB / USAGE STATS */}
+        {/* Screen Content Wrapper - All 5 Dynamic Tiers */}
         <div style={{
           backgroundColor: '#F4F6F9',
           borderRadius: '26px',
@@ -566,7 +742,7 @@ export default function SubscriptionManagement() {
           <div style={{
             padding: '6px 14px 2px 14px',
             display: 'flex',
-            justify: 'space-between',
+            justifyContent: 'space-between',
             alignItems: 'center',
             fontSize: '10px',
             fontWeight: 700,
@@ -606,318 +782,135 @@ export default function SubscriptionManagement() {
               <div style={{ flex: 1, height: '1px', backgroundColor: '#CBD5E1' }} />
             </div>
 
-            {/* ONLY THE 3 PLAN CARDS ORDERED: PRO -> VIP -> FREE */}
+            {orderedPreviewTiers.map((info) => {
+              const pricing = computePrices(info);
+              const palette = getTierPalette(info.tier_id);
+              const isFree = info.tier_id === 'free';
+              const isVipCard = isVipTierId(info.tier_id);
+              const isActiveEdit = activeEditId === info.tier_id;
+              const posSlots = Number(info.max_pos_stores ?? 0);
 
-            {/* 1. PRO TIER CARD */}
-            <div style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '14px',
-              padding: '14px',
-              marginBottom: '10px',
-              border: activeEditId === 'pro' ? '3px solid #FB8500' : '2px solid #FB8500',
-              boxShadow: activeEditId === 'pro' ? '0 0 0 4px rgba(251, 133, 0, 0.25), 0 6px 20px rgba(251, 133, 0, 0.2)' : '0 4px 14px rgba(251, 133, 0, 0.12)',
-              position: 'relative',
-              transition: 'all 0.2s ease'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '18px' }}>⭐</span>
-                  <div>
-                    <div style={{ fontSize: '14px', fontWeight: 800, color: '#FB8500' }}>
-                      {proInfo.name || 'PRO Tier'}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
-                      <span style={{ fontSize: '17px', fontWeight: 800, color: '#FB8500' }}>
-                        {proPricing.priceFormatted}
-                      </span>
-                      {proPricing.hasDiscount && (
-                        <span style={{ fontSize: '10px', color: '#94A3B8', textDecoration: 'line-through', fontWeight: 600 }}>
-                          ₱{proPricing.basePrice}
+              return (
+                <div
+                  key={info.tier_id}
+                  style={{
+                    backgroundColor: '#FFFFFF',
+                    borderRadius: '14px',
+                    padding: '14px',
+                    marginBottom: '10px',
+                    border: isActiveEdit
+                      ? `3px solid ${palette.accent}`
+                      : isFree
+                      ? '1px solid #DDDDDD'
+                      : `2px solid ${palette.mobileBorder}`,
+                    boxShadow: isActiveEdit
+                      ? `0 0 0 4px ${palette.chipBg}, 0 6px 20px rgba(0,0,0,0.14)`
+                      : '0 4px 14px rgba(15, 23, 42, 0.06)',
+                    position: 'relative',
+                    transition: 'all 0.2s ease'
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                      {!isFree && (
+                        <span style={{ fontSize: '16px' }}>
+                          {info.tier_id === 'vip_chain' ? '👑' : info.tier_id === 'vip_multi' ? '🏪' : info.tier_id === 'vip' ? '💎' : '⭐'}
                         </span>
                       )}
-                      <span style={{ fontSize: '9px', color: '#6B7280', fontWeight: 600 }}>/ {proInfo.billing_period || 'month'}</span>
-                    </div>
-                    {getPromoExpirationNotice(proInfo) && (
-                      <div style={{
-                        fontSize: '9px',
-                        fontWeight: 700,
-                        color: '#6B7280',
-                        marginTop: '3px'
-                      }}>
-                        {getPromoExpirationNotice(proInfo)}
+                      <div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 800, color: isFree ? '#1F2937' : palette.accent }}>
+                          {info.name}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
+                          <span style={{ fontSize: '16.5px', fontWeight: 800, color: isFree ? '#FB8500' : palette.accent }}>
+                            {pricing.priceFormatted}
+                          </span>
+                          {pricing.hasDiscount && (
+                            <span style={{ fontSize: '10px', color: '#94A3B8', textDecoration: 'line-through', fontWeight: 600 }}>
+                              ₱{pricing.basePrice}
+                            </span>
+                          )}
+                          <span style={{ fontSize: '9px', color: '#6B7280', fontWeight: 600 }}>
+                            / {info.billing_period || (isFree ? 'forever' : 'month')}
+                          </span>
+                        </div>
+                        {getPromoExpirationNotice(info) && (
+                          <div style={{ fontSize: '8.5px', fontWeight: 700, color: '#6B7280', marginTop: '3px' }}>
+                            {getPromoExpirationNotice(info)}
+                          </div>
+                        )}
                       </div>
-                    )}
+                    </div>
+
+                    <div style={{
+                      backgroundColor: palette.chipBg,
+                      border: `1px solid ${isFree ? '#CBD5E1' : palette.mobileBorder}`,
+                      borderRadius: '10px',
+                      padding: '2px 7px',
+                      fontSize: '8px',
+                      fontWeight: 800,
+                      color: isFree ? '#64748B' : palette.accent,
+                      whiteSpace: 'nowrap'
+                    }}>
+                      {getEffectiveMobileBadge(info)}
+                    </div>
                   </div>
-                </div>
 
-                {/* Promo Badge Pill */}
-                <div style={{
-                  backgroundColor: '#FFF3E0',
-                  border: '1px solid #FB8500',
-                  borderRadius: '10px',
-                  padding: '2px 7px',
-                  fontSize: '8.5px',
-                  fontWeight: 800,
-                  color: '#FB8500'
-                }}>
-                  {getEffectiveMobileBadge(proInfo)}
-                </div>
-              </div>
-
-              <div style={{ fontSize: '9.5px', color: '#4B5563', marginTop: '6px' }}>
-                {proInfo.description || 'Ideal for growing single & multi-branch retail stores.'}
-              </div>
-
-              <div style={{ height: '1px', backgroundColor: '#FED7AA', margin: '8px 0' }} />
-
-              {/* Store & Merchant Features */}
-              <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#C2410C', textTransform: 'uppercase', marginBottom: '4px' }}>
-                Store &amp; Merchant Features
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginBottom: '8px' }}>
-                {(proInfo.merchant_benefits || ["Up to 10 Stores", "10 Staffs / Store", "25 Categories / Store", "500 Items / Store", "10 AI Parses / day", "Unlocked Customer Pairing (suki)", "Convert to PDF", "Convert to Excel", "Price Cloning & Export"]).slice(0, 6).map((b, i) => {
-                  const cleanText = b.replace(/^[^a-zA-Z0-9]+/, '').trim();
-                  return (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '9px', color: '#1F2937' }}>
-                      <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#FB8500', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '6px', fontWeight: 900, flexShrink: 0 }}>✓</div>
-                      <span>{cleanText}</span>
+                  {isVipCard && (
+                    <div style={{
+                      marginTop: '7px',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '5px',
+                      padding: '3px 8px',
+                      borderRadius: '8px',
+                      backgroundColor: palette.chipBg,
+                      color: palette.titleColor,
+                      fontSize: '8.5px',
+                      fontWeight: 800
+                    }}>
+                      <span>POS System:</span>
+                      <span>{formatPosSlots(posSlots)}</span>
                     </div>
-                  );
-                })}
-              </div>
+                  )}
 
-              {/* Customer & Suki Features */}
-              <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#C2410C', textTransform: 'uppercase', marginBottom: '4px' }}>
-                Customer &amp; Suki Partner Features
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginBottom: '10px' }}>
-                {(proInfo.customer_benefits || ["Suking Tindahan Partners: 15 Partners", "Presyohan Store Limit: 15 Stores", "Internet Search Quota: 15 Searches / day"]).slice(0, 6).map((b, i) => {
-                  const cleanText = b.replace(/^[^a-zA-Z0-9]+/, '').trim();
-                  return (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '9px', color: '#1F2937' }}>
-                      <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#FB8500', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '6px', fontWeight: 900, flexShrink: 0 }}>✓</div>
-                      <span>{cleanText}</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <button style={{
-                width: '100%',
-                padding: '8px',
-                backgroundColor: '#FB8500',
-                color: '#FFFFFF',
-                border: 'none',
-                borderRadius: '8px',
-                fontWeight: 800,
-                fontSize: '9.5px',
-                boxShadow: '0 3px 8px rgba(251,133,0,0.25)',
-                cursor: 'pointer'
-              }}>
-                {proInfo.cta_button_text || `UPGRADE TO PRO (${proPricing.priceFormatted}/MO)`}
-              </button>
-            </div>
-
-            {/* 2. VIP TIER CARD */}
-            <div style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '14px',
-              padding: '14px',
-              marginBottom: '10px',
-              border: activeEditId === 'vip' ? '3px solid #00897B' : '2px solid #219EBC',
-              boxShadow: activeEditId === 'vip' ? '0 0 0 4px rgba(0, 137, 123, 0.25), 0 6px 20px rgba(0, 137, 123, 0.2)' : '0 4px 14px rgba(33, 158, 188, 0.12)',
-              position: 'relative',
-              transition: 'all 0.2s ease'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '18px' }}>💎</span>
-                  <div>
-                    <div style={{ fontSize: '14px', fontWeight: 800, color: '#219EBC' }}>
-                      {vipInfo.name || 'VIP Tier'}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
-                      <span style={{ fontSize: '17px', fontWeight: 800, color: '#219EBC' }}>
-                        {vipPricing.priceFormatted}
-                      </span>
-                      {vipPricing.hasDiscount && (
-                        <span style={{ fontSize: '10px', color: '#94A3B8', textDecoration: 'line-through', fontWeight: 600 }}>
-                          ₱{vipPricing.basePrice}
-                        </span>
-                      )}
-                      <span style={{ fontSize: '9px', color: '#6B7280', fontWeight: 600 }}>/ {vipInfo.billing_period || 'month'}</span>
-                    </div>
-                    {getPromoExpirationNotice(vipInfo) && (
-                      <div style={{
-                        fontSize: '9px',
-                        fontWeight: 700,
-                        color: '#6B7280',
-                        marginTop: '3px'
-                      }}>
-                        {getPromoExpirationNotice(vipInfo)}
-                      </div>
-                    )}
+                  <div style={{ fontSize: '9px', color: '#4B5563', marginTop: '6px' }}>
+                    {info.description}
                   </div>
-                </div>
 
-                {/* Promo Badge Pill */}
-                <div style={{
-                  backgroundColor: '#E0F2FE',
-                  border: '1px solid #219EBC',
-                  borderRadius: '10px',
-                  padding: '2px 7px',
-                  fontSize: '8.5px',
-                  fontWeight: 800,
-                  color: '#219EBC'
-                }}>
-                  {getEffectiveMobileBadge(vipInfo)}
-                </div>
-              </div>
+                  <div style={{ height: '1px', backgroundColor: palette.mobileDivider, margin: '8px 0' }} />
 
-              <div style={{ fontSize: '9.5px', color: '#4B5563', marginTop: '6px' }}>
-                {vipInfo.description || 'Ideal for high-volume businesses & enterprise managers.'}
-              </div>
-
-              <div style={{ height: '1px', backgroundColor: '#99F6E4', margin: '8px 0' }} />
-
-              {/* Store & Merchant Features */}
-              <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#0F766E', textTransform: 'uppercase', marginBottom: '4px' }}>
-                Store &amp; Merchant Features
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginBottom: '8px' }}>
-                {(vipInfo.merchant_benefits || ["Unlimited Stores", "Unlimited Staff / Store", "Unlimited Categories / Store", "Unlimited Items / Store", "50 AI Parses / day", "Unlimited Customer Pairing (suki)", "Unlimited PDF & Excel Exports", "Unlimited Price Cloning", "24/7 VIP Priority Support"]).slice(0, 6).map((b, i) => {
-                  const cleanText = b.replace(/^[^a-zA-Z0-9]+/, '').trim();
-                  return (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '9px', color: '#064E3B', fontWeight: 600 }}>
-                      <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#219EBC', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '6px', fontWeight: 900, flexShrink: 0 }}>✓</div>
-                      <span>{cleanText}</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Customer & Suki Features */}
-              <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#0F766E', textTransform: 'uppercase', marginBottom: '4px' }}>
-                Customer &amp; Suki Partner Features
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginBottom: '10px' }}>
-                {(vipInfo.customer_benefits || ["Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"]).slice(0, 6).map((b, i) => {
-                  const cleanText = b.replace(/^[^a-zA-Z0-9]+/, '').trim();
-                  return (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '9px', color: '#064E3B', fontWeight: 600 }}>
-                      <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#219EBC', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '6px', fontWeight: 900, flexShrink: 0 }}>✓</div>
-                      <span>{cleanText}</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <button style={{
-                width: '100%',
-                padding: '8px',
-                backgroundColor: '#219EBC',
-                color: '#FFFFFF',
-                border: 'none',
-                borderRadius: '8px',
-                fontWeight: 800,
-                fontSize: '9.5px',
-                boxShadow: '0 3px 8px rgba(33,158,188,0.25)',
-                cursor: 'pointer'
-              }}>
-                {vipInfo.cta_button_text || `UPGRADE TO VIP (${vipPricing.priceFormatted}/MO)`}
-              </button>
-            </div>
-
-            {/* 3. FREE TIER CARD (AT THE BOTTOM) */}
-            <div style={{
-              backgroundColor: '#FFFFFF',
-              borderRadius: '14px',
-              padding: '14px',
-              marginBottom: '10px',
-              border: activeEditId === 'free' ? '3px solid #64748B' : '1px solid #DDDDDD',
-              boxShadow: activeEditId === 'free' ? '0 0 0 4px rgba(100, 116, 139, 0.25), 0 6px 20px rgba(0,0,0,0.1)' : '0 2px 6px rgba(0,0,0,0.02)',
-              position: 'relative',
-              transition: 'all 0.2s ease'
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div>
-                  <div style={{ fontSize: '14px', fontWeight: 800, color: '#1F2937' }}>
-                    {freeInfo.name || 'Free Plan'}
+                  <div style={{ fontSize: '8px', fontWeight: 800, color: isFree ? '#475569' : palette.titleColor, textTransform: 'uppercase', marginBottom: '4px' }}>
+                    Store &amp; Merchant Features
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'baseline', gap: '4px' }}>
-                    <span style={{ fontSize: '17px', fontWeight: 800, color: '#FB8500' }}>
-                      {freePricing.priceFormatted}
-                    </span>
-                    <span style={{ fontSize: '9px', color: '#6B7280' }}>/ forever</span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginBottom: '8px' }}>
+                    {(info.merchant_benefits || []).slice(0, 5).map((b, i) => {
+                      const cleanText = b.replace(/^[^a-zA-Z0-9]+/, '').trim();
+                      return (
+                        <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '8.8px', color: isVipCard ? '#064E3B' : '#1F2937', fontWeight: isVipCard ? 600 : 500 }}>
+                          <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: isFree ? '#6B7280' : palette.mobileBorder, color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '6px', fontWeight: 900, flexShrink: 0 }}>✓</div>
+                          <span>{cleanText}</span>
+                        </div>
+                      );
+                    })}
                   </div>
+
+                  <button style={{
+                    width: '100%',
+                    padding: '8px',
+                    backgroundColor: isFree ? 'transparent' : palette.mobileBorder,
+                    color: isFree ? '#FB8500' : '#FFFFFF',
+                    border: isFree ? '1.5px solid #FB8500' : 'none',
+                    borderRadius: '8px',
+                    fontWeight: 800,
+                    fontSize: '9px',
+                    cursor: 'pointer'
+                  }}>
+                    {info.cta_button_text || (isFree ? 'CURRENT ACTIVE PLAN' : `UPGRADE TO ${info.name.toUpperCase()} (${pricing.priceFormatted}/MO)`)}
+                  </button>
                 </div>
-
-                {/* Promo Badge Pill */}
-                <div style={{
-                  backgroundColor: '#F1F5F9',
-                  border: '1px solid #CBD5E1',
-                  borderRadius: '10px',
-                  padding: '2px 7px',
-                  fontSize: '8.5px',
-                  fontWeight: 800,
-                  color: '#64748B'
-                }}>
-                  {freeInfo.promo_badge || 'BASIC PLAN'}
-                </div>
-              </div>
-
-              <div style={{ fontSize: '9.5px', color: '#4B5563', marginTop: '6px' }}>
-                {freeInfo.description || 'Ideal for micro sari-sari stores & single vendors.'}
-              </div>
-
-              <div style={{ height: '1px', backgroundColor: '#E5E7EB', margin: '8px 0' }} />
-
-              {/* Store & Merchant Features */}
-              <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#475569', textTransform: 'uppercase', marginBottom: '4px' }}>
-                Store &amp; Merchant Features
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginBottom: '8px' }}>
-                {(freeInfo.merchant_benefits || ["1 Store Branch", "3 Staffs / Store", "10 Categories / Store", "100 Items / Store", "3 AI Parses / day", "Convert as Notes"]).slice(0, 6).map((b, i) => {
-                  const cleanText = b.replace(/^[^a-zA-Z0-9]+/, '').trim();
-                  return (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '9px', color: '#374151' }}>
-                      <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#6B7280', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '6px', fontWeight: 900, flexShrink: 0 }}>✓</div>
-                      <span>{cleanText}</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Customer & Suki Features */}
-              <div style={{ fontSize: '8.5px', fontWeight: 800, color: '#475569', textTransform: 'uppercase', marginBottom: '4px' }}>
-                Customer &amp; Suki Partner Features
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', marginBottom: '10px' }}>
-                {(freeInfo.customer_benefits || ["Suking Tindahan Partners: 5 Partners", "Presyohan Store Limit: 5 Stores", "Internet Search Quota: 3 Searches / day"]).slice(0, 6).map((b, i) => {
-                  const cleanText = b.replace(/^[^a-zA-Z0-9]+/, '').trim();
-                  return (
-                    <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '9px', color: '#374151' }}>
-                      <div style={{ width: '10px', height: '10px', borderRadius: '50%', backgroundColor: '#6B7280', color: '#FFFFFF', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '6px', fontWeight: 900, flexShrink: 0 }}>✓</div>
-                      <span>{cleanText}</span>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <button style={{
-                width: '100%',
-                padding: '8px',
-                backgroundColor: 'transparent',
-                color: '#FB8500',
-                border: '1.5px solid #FB8500',
-                borderRadius: '8px',
-                fontWeight: 800,
-                fontSize: '9.5px',
-                cursor: 'pointer'
-              }}>
-                {freeInfo.cta_button_text || 'CURRENT ACTIVE PLAN'}
-              </button>
-            </div>
+              );
+            })}
 
           </div>
         </div>
@@ -935,12 +928,15 @@ export default function SubscriptionManagement() {
     );
   }
 
-  // Calculate metrics
-  const proCount = users.filter(u => u.subscription_tier === 'pro').length;
-  const vipCount = users.filter(u => u.subscription_tier === 'vip').length;
-  const proPrice = tiers.find(t => t.tier_id === 'pro')?.price || 100;
-  const vipPrice = tiers.find(t => t.tier_id === 'vip')?.price || 299;
-  const estimatedMRR = (proCount * proPrice) + (vipCount * vipPrice);
+  // Calculate metrics across all 4 paid tiers (PRO + VIP Single + VIP Multi + VIP Chain)
+  const priceByTier = new Map(tiers.map(t => [t.tier_id, Number(t.price || 0)]));
+  const proCount = users.filter(u => (u.subscription_tier || '').toLowerCase() === 'pro').length;
+  const vipCount = users.filter(u => isVipTierId(u.subscription_tier)).length;
+  const estimatedMRR = users.reduce((sum, u) => {
+    const tid = (u.subscription_tier || 'free').toLowerCase();
+    if (tid === 'free') return sum;
+    return sum + (priceByTier.get(tid) || 0);
+  }, 0);
 
   return (
     <div style={{ fontFamily: "'Outfit', sans-serif" }}>
@@ -1087,8 +1083,10 @@ export default function SubscriptionManagement() {
               gap: '24px' 
             }}>
               {tiers.map((tier) => {
-                const isVip = tier.tier_id === 'vip';
+                const palette = getTierPalette(tier.tier_id);
+                const isVip = isVipTierId(tier.tier_id);
                 const isPro = tier.tier_id === 'pro';
+                const posSlots = Number(tier.max_pos_stores ?? 0);
 
                 return (
                   <div 
@@ -1097,8 +1095,8 @@ export default function SubscriptionManagement() {
                     style={{ 
                       padding: '0', 
                       overflow: 'hidden',
-                      border: isVip ? '2px solid #00897B' : isPro ? '2px solid #FB8500' : '1px solid #E2E8F0',
-                      boxShadow: isVip ? '0 16px 36px -8px rgba(0, 137, 123, 0.16)' : isPro ? '0 16px 36px -8px rgba(251, 133, 0, 0.16)' : '0 6px 20px rgba(0,0,0,0.03)',
+                      border: `2px solid ${palette.border}`,
+                      boxShadow: palette.shadow,
                       borderRadius: '24px',
                       transition: 'transform 0.25s ease, box-shadow 0.25s ease',
                       position: 'relative'
@@ -1107,14 +1105,10 @@ export default function SubscriptionManagement() {
                     {/* Card Top Accent Banner */}
                     <div style={{
                       padding: '24px 20px 20px 20px',
-                      background: isVip 
-                        ? 'linear-gradient(135deg, #E6FFFA 0%, #B2F5EA 100%)' 
-                        : isPro 
-                        ? 'linear-gradient(135deg, #FFF5EB 0%, #FFEDD5 100%)' 
-                        : '#F8FAFC',
+                      background: palette.bannerBg,
                       borderBottom: '1px solid rgba(0,0,0,0.06)'
                     }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
                         <span style={{ 
                           fontSize: '0.75rem', 
                           fontWeight: 800, 
@@ -1122,11 +1116,11 @@ export default function SubscriptionManagement() {
                           textTransform: 'uppercase',
                           padding: '4px 10px',
                           borderRadius: '16px',
-                          backgroundColor: isVip ? '#00897B' : isPro ? '#FB8500' : '#64748B',
+                          backgroundColor: palette.pillBg,
                           color: '#FFFFFF',
-                          boxShadow: isVip ? '0 4px 10px rgba(0,137,123,0.3)' : isPro ? '0 4px 10px rgba(251,133,0,0.3)' : 'none'
+                          boxShadow: isVip || isPro ? '0 4px 10px rgba(0,0,0,0.16)' : 'none'
                         }}>
-                          {isVip ? 'VIP TIER 💎' : isPro ? 'PRO TIER ⭐' : 'FREE TIER 🎁'}
+                          {palette.pillLabel}
                         </span>
 
                         {(() => {
@@ -1152,7 +1146,7 @@ export default function SubscriptionManagement() {
                         })()}
                       </div>
 
-                      <h3 style={{ margin: '0 0 4px 0', fontSize: '1.35rem', fontWeight: 800, color: isVip ? '#064E3B' : isPro ? '#9A3412' : '#0F172A' }}>
+                      <h3 style={{ margin: '0 0 4px 0', fontSize: '1.35rem', fontWeight: 800, color: palette.titleColor }}>
                         {tier.name}
                       </h3>
 
@@ -1167,7 +1161,7 @@ export default function SubscriptionManagement() {
 
                           return (
                             <>
-                              <span style={{ fontSize: '2.2rem', fontWeight: 900, color: isVip ? '#00897B' : isPro ? '#FB8500' : '#0F172A', lineHeight: 1 }}>
+                              <span style={{ fontSize: '2.2rem', fontWeight: 900, color: palette.accent, lineHeight: 1 }}>
                                 ₱{finalPrice % 1 === 0 ? finalPrice : finalPrice.toFixed(2)}
                               </span>
                               {hasDiscount && (
@@ -1192,6 +1186,37 @@ export default function SubscriptionManagement() {
 
                     {/* Limits & Feature List Body */}
                     <div style={{ padding: '20px' }}>
+                      {/* Highlighted Upgraded POS Store Slots Strip */}
+                      <div style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        backgroundColor: posSlots > 0 ? palette.chipBg : '#F8FAFC',
+                        border: posSlots > 0 ? `1.5px solid ${palette.border}` : '1px solid #E2E8F0',
+                        borderRadius: '14px',
+                        padding: '10px 14px',
+                        marginBottom: '14px'
+                      }}>
+                        <div>
+                          <div style={{ fontSize: '0.68rem', fontWeight: 800, color: posSlots > 0 ? palette.titleColor : '#64748B', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                            Upgraded POS Stores Allowed
+                          </div>
+                          <div style={{ fontSize: '0.98rem', fontWeight: 900, color: posSlots > 0 ? palette.accent : '#64748B', marginTop: '2px' }}>
+                            {formatPosSlots(posSlots)}
+                          </div>
+                        </div>
+                        <span style={{
+                          fontSize: '0.68rem',
+                          fontWeight: 800,
+                          padding: '3px 8px',
+                          borderRadius: '8px',
+                          backgroundColor: posSlots > 0 ? palette.pillBg : '#E2E8F0',
+                          color: posSlots > 0 ? '#FFFFFF' : '#475569'
+                        }}>
+                          {posSlots >= 999999 ? 'AUTO-ALL' : posSlots > 0 ? 'EDITABLE' : 'STANDARD'}
+                        </span>
+                      </div>
+
                       <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94A3B8', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '10px' }}>
                         Capacity Caps &amp; Limits
                       </div>
@@ -1228,13 +1253,13 @@ export default function SubscriptionManagement() {
 
                       {/* Categorized Features Preview */}
                       <div style={{ marginBottom: '14px' }}>
-                        <div style={{ fontSize: '0.72rem', fontWeight: 800, color: isVip ? '#00897B' : isPro ? '#C2410C' : '#64748B', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 800, color: palette.accent, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                           🏬 Store &amp; Merchant Features ({(tier.merchant_benefits || []).length})
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                           {(tier.merchant_benefits || []).slice(0, 4).map((b, i) => (
                             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: '#334155', fontWeight: 500 }}>
-                              <span style={{ color: isVip ? '#00897B' : isPro ? '#FB8500' : '#64748B', fontWeight: 800, flexShrink: 0 }}>✓</span>
+                              <span style={{ color: palette.accent, fontWeight: 800, flexShrink: 0 }}>✓</span>
                               <span>{b}</span>
                             </div>
                           ))}
@@ -1247,13 +1272,13 @@ export default function SubscriptionManagement() {
                       </div>
 
                       <div style={{ marginBottom: '16px' }}>
-                        <div style={{ fontSize: '0.72rem', fontWeight: 800, color: isVip ? '#00897B' : isPro ? '#C2410C' : '#64748B', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
+                        <div style={{ fontSize: '0.72rem', fontWeight: 800, color: palette.accent, textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '6px' }}>
                           🤝 Customer &amp; Suki Features ({(tier.customer_benefits || []).length})
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
                           {(tier.customer_benefits || []).slice(0, 3).map((b, i) => (
                             <div key={i} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.78rem', color: '#334155', fontWeight: 500 }}>
-                              <span style={{ color: isVip ? '#00897B' : isPro ? '#FB8500' : '#64748B', fontWeight: 800, flexShrink: 0 }}>✓</span>
+                              <span style={{ color: palette.accent, fontWeight: 800, flexShrink: 0 }}>✓</span>
                               <span>{b}</span>
                             </div>
                           ))}
@@ -1270,19 +1295,19 @@ export default function SubscriptionManagement() {
                         style={{ 
                           width: '100%', 
                           padding: '12px', 
-                          backgroundColor: isVip ? '#00897B' : isPro ? '#FB8500' : '#475569', 
+                          backgroundColor: palette.pillBg, 
                           color: '#FFFFFF', 
                           borderRadius: '12px',
                           fontWeight: 800,
                           fontSize: '0.85rem',
                           border: 'none',
                           cursor: 'pointer',
-                          boxShadow: isVip ? '0 6px 16px rgba(0, 137, 123, 0.25)' : isPro ? '0 6px 16px rgba(251, 133, 0, 0.25)' : '0 4px 12px rgba(0,0,0,0.1)',
+                          boxShadow: '0 6px 16px rgba(15, 23, 42, 0.14)',
                           transition: 'all 0.2s ease'
                         }}
                         onClick={() => setEditingTier({ ...tier })}
                       >
-                        ✏️ Edit Plan Parameters &amp; Features
+                        ✏️ Edit Plan Parameters &amp; POS Slots
                       </button>
                     </div>
                   </div>
@@ -1343,17 +1368,17 @@ export default function SubscriptionManagement() {
                       fontWeight: 800, 
                       padding: '5px 12px', 
                       borderRadius: '16px', 
-                      backgroundColor: editingTier.tier_id === 'vip' ? '#00897B' : editingTier.tier_id === 'pro' ? '#FB8500' : '#64748B', 
+                      backgroundColor: getTierPalette(editingTier.tier_id).pillBg, 
                       color: '#FFFFFF' 
                     }}>
-                      {editingTier.tier_id === 'vip' ? 'VIP TIER 💎' : editingTier.tier_id === 'pro' ? 'PRO TIER ⭐' : 'FREE TIER 🎁'}
+                      {getTierPalette(editingTier.tier_id).pillLabel}
                     </span>
                     <div>
                       <h3 style={{ margin: 0, fontSize: '1.3rem', color: '#0F172A', fontWeight: 800 }}>
-                        Editing Plan Tier: <span style={{ color: editingTier.tier_id === 'vip' ? '#00897B' : '#FB8500' }}>{editingTier.name}</span>
+                        Editing Plan Tier: <span style={{ color: getTierPalette(editingTier.tier_id).accent }}>{editingTier.name}</span>
                       </h3>
                       <div style={{ fontSize: '0.8rem', color: '#64748B', marginTop: '1px' }}>
-                        Changes instantly update the mobile app live cards &amp; Supabase database.
+                        Changes instantly update the mobile app live cards, POS store slots &amp; Supabase database.
                       </div>
                     </div>
                   </div>
@@ -1766,9 +1791,9 @@ export default function SubscriptionManagement() {
                                 <span style={{ fontSize: '0.7rem', color: '#9A3412', fontWeight: 700 }}>Badge Preview:</span>
                                 <span style={{ 
                                   padding: '3px 9px', 
-                                  backgroundColor: editingTier.tier_id === 'vip' ? '#E0F2FE' : '#FFF3E0',
-                                  color: editingTier.tier_id === 'vip' ? '#219EBC' : '#FB8500',
-                                  border: editingTier.tier_id === 'vip' ? '1px solid #219EBC' : '1px solid #FB8500',
+                                  backgroundColor: isVipTierId(editingTier.tier_id) ? '#E0F2FE' : '#FFF3E0',
+                                  color: isVipTierId(editingTier.tier_id) ? '#0891B2' : '#FB8500',
+                                  border: isVipTierId(editingTier.tier_id) ? '1px solid #0891B2' : '1px solid #FB8500',
                                   borderRadius: '8px',
                                   fontSize: '0.72rem',
                                   fontWeight: 900
@@ -1843,14 +1868,14 @@ export default function SubscriptionManagement() {
                               const autoP = discP > 0 ? baseP * (1 - discP / 100) : baseP;
                               const finalP = (manualP !== null && manualP !== undefined && manualP !== '') ? parseFloat(manualP) : autoP;
                               const formattedPrice = finalP % 1 === 0 ? `₱${finalP}` : `₱${finalP.toFixed(2)}`;
-                              const defaultCtaText = editingTier.tier_id === 'vip' 
-                                ? `UPGRADE TO VIP (${formattedPrice}/MO)` 
-                                : editingTier.tier_id === 'pro' 
-                                ? `UPGRADE TO PRO (${formattedPrice}/MO)` 
+                              const isPro = editingTier.tier_id === 'pro';
+                              const isVip = isVipTierId(editingTier.tier_id);
+                              const defaultCtaText = isVip
+                                ? `UPGRADE TO ${(editingTier.name || 'VIP').toUpperCase()} (${formattedPrice}/MO)`
+                                : isPro
+                                ? `UPGRADE TO PRO (${formattedPrice}/MO)`
                                 : 'CURRENT ACTIVE PLAN';
                               const activeCtaText = editingTier.cta_button_text?.trim() ? editingTier.cta_button_text : defaultCtaText;
-                              const isPro = editingTier.tier_id === 'pro';
-                              const isVip = editingTier.tier_id === 'vip';
 
                               return (
                                 <div style={{ 
@@ -2156,6 +2181,95 @@ export default function SubscriptionManagement() {
                       >
                         <div style={{ fontSize: '0.95rem', fontWeight: 900, color: '#0F172A', marginBottom: '16px', textTransform: 'uppercase', letterSpacing: '0.5px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <span>🏢 Merchant Capacity Caps &amp; AI Quotas</span>
+                        </div>
+
+                        {/* Sub-Grid 0: Dynamic Upgraded POS Store Slots (Admin-Configurable!) */}
+                        <div style={{
+                          background: 'linear-gradient(135deg, #F0FDFA 0%, #E0F2FE 100%)',
+                          padding: '16px',
+                          borderRadius: '16px',
+                          marginBottom: '14px',
+                          border: '1.5px solid #5EEAD4'
+                        }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
+                            <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#0F766E', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                              🏪 Upgraded POS Store Slots (Dynamic)
+                            </div>
+                            <span style={{
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                              padding: '3px 10px',
+                              borderRadius: '10px',
+                              backgroundColor: '#FFFFFF',
+                              color: '#0F766E',
+                              border: '1px solid #99F6E4'
+                            }}>
+                              Live: {formatPosSlots(editingTier.max_pos_stores)}
+                            </span>
+                          </div>
+
+                          <div style={{ display: 'grid', gridTemplateColumns: '180px 1fr', gap: '14px', alignItems: 'center' }}>
+                            <div>
+                              <label style={{ fontSize: '0.76rem', fontWeight: 700, color: '#115E59', display: 'block', marginBottom: '4px' }}>
+                                Max POS Stores (max_pos_stores)
+                              </label>
+                              <input
+                                type="number"
+                                min="0"
+                                className="admin-search-input"
+                                style={{
+                                  width: '100%',
+                                  fontWeight: 900,
+                                  fontSize: '1.05rem',
+                                  borderRadius: '10px',
+                                  backgroundColor: '#FFFFFF',
+                                  border: '1.5px solid #2DD4BF',
+                                  color: '#0F172A'
+                                }}
+                                value={editingTier.max_pos_stores ?? 0}
+                                onChange={(e) => {
+                                  const parsed = parseInt(e.target.value, 10);
+                                  setEditingTier({ ...editingTier, max_pos_stores: isNaN(parsed) ? 0 : Math.max(0, parsed) });
+                                }}
+                              />
+                            </div>
+                            <div style={{ fontSize: '0.78rem', color: '#115E59', lineHeight: 1.45 }}>
+                              Set <strong>0</strong> for Standard Stores only (no POS), any number (e.g. <strong>1, 3, 5, 10</strong>) so owners pick which stores to upgrade, or <strong>999999</strong> for Unlimited POS (every store auto-unlocks).
+                            </div>
+                          </div>
+
+                          <div style={{ display: 'flex', gap: '6px', marginTop: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                            <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0F766E' }}>Quick Slots:</span>
+                            {[
+                              { val: 0, label: '0 (No POS)' },
+                              { val: 1, label: '1 Store' },
+                              { val: 3, label: '3 Stores' },
+                              { val: 5, label: '5 Stores' },
+                              { val: 10, label: '10 Stores' },
+                              { val: 999999, label: 'Unlimited ∞' }
+                            ].map((preset) => {
+                              const isSelected = Number(editingTier.max_pos_stores ?? 0) === preset.val;
+                              return (
+                                <button
+                                  key={preset.val}
+                                  type="button"
+                                  onClick={() => setEditingTier({ ...editingTier, max_pos_stores: preset.val })}
+                                  style={{
+                                    padding: '4px 10px',
+                                    borderRadius: '8px',
+                                    border: '1.5px solid #2DD4BF',
+                                    backgroundColor: isSelected ? '#0F766E' : '#FFFFFF',
+                                    color: isSelected ? '#FFFFFF' : '#0F766E',
+                                    fontWeight: 800,
+                                    fontSize: '0.72rem',
+                                    cursor: 'pointer'
+                                  }}
+                                >
+                                  {preset.label}
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
 
                         {/* Sub-Grid 1: Store & Staff Limits */}
@@ -2485,6 +2599,9 @@ export default function SubscriptionManagement() {
                             </div>
                             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                               {[
+                                'Full POS Counter Checkout & E-Receipts',
+                                'Live Inventory & Stock Auto-Deduct',
+                                'Lista Utang Ledger & Store Expenses',
                                 'Unlocked Customer Pairing (suki)',
                                 'Convert to PDF',
                                 'Convert to Excel',
@@ -2860,7 +2977,7 @@ export default function SubscriptionManagement() {
       {subTab === 'overrides' && (() => {
         // Compute metrics
         const now = new Date();
-        const vipCount = users.filter(u => (u.subscription_tier || '').toLowerCase() === 'vip').length;
+        const vipCount = users.filter(u => isVipTierId(u.subscription_tier)).length;
         const proCount = users.filter(u => (u.subscription_tier || '').toLowerCase() === 'pro').length;
         const activeTrialsCount = users.filter(u => {
           const tier = (u.subscription_tier || 'free').toLowerCase();
@@ -2942,7 +3059,10 @@ export default function SubscriptionManagement() {
           const isExpired = exp && exp < now;
 
           let matchesTier = true;
-          if (tierFilter === 'vip') matchesTier = tier === 'vip';
+          if (tierFilter === 'vip_all') matchesTier = isVipTierId(tier);
+          else if (tierFilter === 'vip') matchesTier = tier === 'vip';
+          else if (tierFilter === 'vip_multi') matchesTier = tier === 'vip_multi';
+          else if (tierFilter === 'vip_chain') matchesTier = tier === 'vip_chain';
           else if (tierFilter === 'pro') matchesTier = tier === 'pro';
           else if (tierFilter === 'free') matchesTier = tier === 'free';
           else if (tierFilter === 'lifetime') matchesTier = tier !== 'free' && !exp;
@@ -3047,7 +3167,10 @@ export default function SubscriptionManagement() {
                   onChange={(e) => setTierFilter(e.target.value)}
                 >
                   <option value="all">All Plans &amp; Tiers</option>
-                  <option value="vip">VIP Tier</option>
+                  <option value="vip_all">All VIP Plans (POS)</option>
+                  <option value="vip">VIP Single</option>
+                  <option value="vip_multi">VIP Multi</option>
+                  <option value="vip_chain">VIP Chain</option>
                   <option value="pro">PRO Tier</option>
                   <option value="free">Free Tier</option>
                   <option value="lifetime">Lifetime Access</option>
@@ -3081,6 +3204,9 @@ export default function SubscriptionManagement() {
                     const storeNames = displayStores
                       .map(sm => sm.stores?.name ? `${sm.stores.name}${sm.stores.branch ? ` (${sm.stores.branch})` : ''}` : null)
                       .filter(Boolean);
+                    const upgradedPosCount = ownedStores.filter(sm => sm.stores?.is_pos_upgraded).length;
+                    const tierObj = tiers.find(t => t.tier_id === tier);
+                    const tierPosCap = Number(tierObj?.max_pos_stores ?? 0);
 
                     let validityText = 'Standard Ongoing Access';
                     if (tier !== 'free') {
@@ -3129,30 +3255,30 @@ export default function SubscriptionManagement() {
                               fontSize: '0.76rem',
                               fontWeight: 800,
                               backgroundColor:
-                                tier === 'vip'
-                                  ? 'rgba(255, 140, 0, 0.12)'
+                                isVipTierId(tier)
+                                  ? 'rgba(0, 137, 123, 0.12)'
                                   : tier === 'pro'
-                                  ? 'rgba(0, 188, 212, 0.12)'
+                                  ? 'rgba(251, 133, 0, 0.12)'
                                   : 'rgba(100, 116, 139, 0.08)',
                               color:
                                 isExpired
                                   ? '#DC2626'
-                                  : tier === 'vip'
-                                  ? '#EA580C'
+                                  : isVipTierId(tier)
+                                  ? '#0F766E'
                                   : tier === 'pro'
-                                  ? '#0891B2'
+                                  ? '#EA580C'
                                   : '#475569',
                               border:
                                 isExpired
                                   ? '1px solid rgba(239, 68, 68, 0.2)'
-                                  : tier === 'vip'
-                                  ? '1px solid rgba(255, 140, 0, 0.25)'
+                                  : isVipTierId(tier)
+                                  ? '1px solid rgba(0, 137, 123, 0.3)'
                                   : tier === 'pro'
-                                  ? '1px solid rgba(0, 188, 212, 0.25)'
+                                  ? '1px solid rgba(251, 133, 0, 0.25)'
                                   : '1px solid rgba(100, 116, 139, 0.15)'
                             }}
                           >
-                            {tier.toUpperCase()}
+                            {getTierTagLabel(tier)}
                             {isExpired && ' (EXPIRED)'}
                           </span>
                         </td>
@@ -3168,6 +3294,11 @@ export default function SubscriptionManagement() {
                             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '2px' }}>
                               <span style={{ fontSize: '0.85rem', fontWeight: 700, color: '#0F172A' }}>
                                 {storeCount} {storeCount === 1 ? 'Store' : 'Stores'}
+                                {tierPosCap > 0 && (
+                                  <span style={{ marginLeft: '6px', fontSize: '0.7rem', fontWeight: 800, color: '#0F766E', backgroundColor: '#CCFBF1', padding: '1px 6px', borderRadius: '6px' }}>
+                                    POS: {upgradedPosCount}/{tierPosCap >= 999999 ? '∞' : tierPosCap}
+                                  </span>
+                                )}
                               </span>
                               {storeNames.length > 0 && (
                                 <span 
@@ -3285,6 +3416,7 @@ export default function SubscriptionManagement() {
             {/* Modal instance */}
             <SubscriptionOverrideModal
               user={selectedUserForOverride}
+              tiers={tiers}
               isOpen={isOverrideModalOpen}
               onClose={() => {
                 setIsOverrideModalOpen(false);

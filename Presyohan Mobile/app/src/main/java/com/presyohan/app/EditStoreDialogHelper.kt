@@ -118,7 +118,7 @@ object EditStoreDialogHelper {
                     dialog.dismiss()
                     onComplete?.invoke(nameVal, branchVal, finalType)
                 } catch (e: Exception) {
-                    Toast.makeText(activity, "Failed to update store: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, UiErrorFormatter.toUserMessage(e, "Could not update store."), Toast.LENGTH_SHORT).show()
                 }
             }
         }

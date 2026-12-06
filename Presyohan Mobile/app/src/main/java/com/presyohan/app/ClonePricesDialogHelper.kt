@@ -353,7 +353,7 @@ object ClonePricesDialogHelper {
                 activity.startActivity(intent)
 
             } catch (e: Exception) {
-                Toast.makeText(activity, "Failed to prepare clone preview: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, UiErrorFormatter.toUserMessage(e, "Could not load preview."), Toast.LENGTH_SHORT).show()
                 btnNext.isEnabled = true
                 btnNext.text = "NEXT"
             }

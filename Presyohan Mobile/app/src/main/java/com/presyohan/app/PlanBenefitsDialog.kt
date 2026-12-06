@@ -39,7 +39,7 @@ object PlanBenefitsDialog {
         cardDialogContainer.setOnClickListener { /* Prevent dismiss when clicking the card */ }
 
         val info = SubscriptionManager.getTierInfo(tierId)
-        val isVip = tierId.lowercase() == "vip"
+        val isVip = SubscriptionManager.isVipTier(tierId)
         val primaryColor = ContextCompat.getColor(context, if (isVip) R.color.presyo_teal else R.color.presyo_orange)
         val checkIconRes = if (isVip) R.drawable.ic_check_circle_teal else R.drawable.ic_check_circle_orange
 
