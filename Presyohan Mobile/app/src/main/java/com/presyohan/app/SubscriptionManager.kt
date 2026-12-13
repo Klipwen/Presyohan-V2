@@ -34,6 +34,11 @@ data class SubscriptionTierDbRow(
     val tier_id: String = "free",
     val name: String = "",
     val price: Double = 0.0,
+    val yearly_price: Double? = null,
+    val google_play_product_id: String? = null,
+    val play_monthly_plan_id: String? = null,
+    val play_yearly_plan_id: String? = null,
+    val active_play_offer_id: String? = null,
     val discount_percent: Double = 0.0,
     val promo_price: Double? = null,
     val promo_badge: String? = null,
@@ -118,7 +123,12 @@ data class SubscriptionTierInfo(
     val promoStartAt: String? = null,
     val promoEndAt: String? = null,
     val promoExpiryLabel: String? = null,
-    val ctaButtonText: String? = null
+    val ctaButtonText: String? = null,
+    val yearlyPriceValue: Double? = null,
+    val googlePlayProductId: String? = null,
+    val playMonthlyPlanId: String? = null,
+    val playYearlyPlanId: String? = null,
+    val activePlayOfferId: String? = null
 ) {
     val photoScansPerDay: Int get() = photoScansQuotaDaily
     val isPromoActive: Boolean
@@ -177,6 +187,51 @@ data class SubscriptionTierInfo(
     val canClonePrices: Boolean get() = allowPriceCloning
     val hasPosAccess: Boolean get() = maxPosStores > 0
     val isUnlimitedPosStores: Boolean get() = maxPosStores >= 999999
+
+    fun resolvePlayProductId(): String {
+        val configured = googlePlayProductId?.trim()
+        if (!configured.isNullOrBlank()) return configured
+        return when (id.lowercase(Locale.US)) {
+            "pro" -> "presyohan_pro"
+            "vip" -> "presyohan_vip"
+            "vip_multi" -> "presyohan_vip_multi"
+            "vip_chain" -> "presyohan_vip_chain"
+            else -> ""
+        }
+    }
+
+    fun resolvePlayBasePlanId(isYearly: Boolean): String {
+        val configured = if (isYearly) playYearlyPlanId?.trim() else playMonthlyPlanId?.trim()
+        if (!configured.isNullOrBlank()) return configured
+        val prefix = when (id.lowercase(Locale.US)) {
+            "pro" -> "pro"
+            "vip" -> "vip"
+            "vip_multi" -> "vip-multi"
+            "vip_chain" -> "vip-chain"
+            else -> ""
+        }
+        if (prefix.isBlank()) return ""
+        return if (isYearly) "$prefix-yearly" else "$prefix-monthly"
+    }
+
+    val effectiveYearlyPriceValue: Double
+        get() {
+            val configured = yearlyPriceValue
+            if (configured != null && configured > 0.0) return configured
+            return when (id.lowercase(Locale.US)) {
+                "pro" -> 999.0
+                "vip" -> 2990.0
+                "vip_multi" -> 4990.0
+                "vip_chain" -> 8990.0
+                else -> 0.0
+            }
+        }
+
+    val effectiveYearlyPriceText: String
+        get() {
+            val yp = effectiveYearlyPriceValue
+            return if (yp % 1.0 == 0.0) "₱${yp.toInt()}" else "₱%.2f".format(Locale.US, yp)
+        }
 }
 
 enum class SubscriptionStatusType {
@@ -198,7 +253,10 @@ data class UserSubscriptionDetails(
     val isExpiringSoon: Boolean,
     val isExpired: Boolean,
     val formattedExpiryDate: String? = null,
-    val expiredTierName: String? = null
+    val expiredTierName: String? = null,
+    val subscriptionSource: String = "free",
+    val subscriptionStatus: String = "inactive",
+    val googlePlayProductId: String? = null
 )
 
 object SubscriptionManager {
@@ -327,6 +385,19 @@ object SubscriptionManager {
                         "pro" -> 99.0
                         else -> 0.0
                     }
+                val yearlyPriceVal = json["yearly_price"]?.jsonPrimitive?.doubleOrNull
+                    ?: json["yearly_price"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+                    ?: when (tid) {
+                        "vip_chain" -> 8990.0
+                        "vip_multi" -> 4990.0
+                        "vip" -> 2990.0
+                        "pro" -> 999.0
+                        else -> null
+                    }
+                val playProductIdVal = json["google_play_product_id"]?.jsonPrimitive?.contentOrNull
+                val playMonthlyPlanVal = json["play_monthly_plan_id"]?.jsonPrimitive?.contentOrNull
+                val playYearlyPlanVal = json["play_yearly_plan_id"]?.jsonPrimitive?.contentOrNull
+                val activePlayOfferVal = json["active_play_offer_id"]?.jsonPrimitive?.contentOrNull
                 val discVal = json["discount_percent"]?.jsonPrimitive?.doubleOrNull
                     ?: json["discount_percent"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
                     ?: 0.0
@@ -394,6 +465,11 @@ object SubscriptionManager {
                     tier_id = tid,
                     name = nameVal,
                     price = priceVal,
+                    yearly_price = yearlyPriceVal,
+                    google_play_product_id = playProductIdVal,
+                    play_monthly_plan_id = playMonthlyPlanVal,
+                    play_yearly_plan_id = playYearlyPlanVal,
+                    active_play_offer_id = activePlayOfferVal,
                     discount_percent = discVal,
                     promo_price = promoPriceVal,
                     promo_badge = promoBadgeVal,
@@ -530,7 +606,12 @@ object SubscriptionManager {
                 promoStartAt = db?.promo_start_at,
                 promoEndAt = db?.promo_end_at,
                 promoExpiryLabel = db?.promo_expiry_label,
-                ctaButtonText = db?.cta_button_text
+                ctaButtonText = db?.cta_button_text,
+                yearlyPriceValue = db?.yearly_price ?: 999.0,
+                googlePlayProductId = db?.google_play_product_id ?: "presyohan_pro",
+                playMonthlyPlanId = db?.play_monthly_plan_id ?: "pro-monthly",
+                playYearlyPlanId = db?.play_yearly_plan_id ?: "pro-yearly",
+                activePlayOfferId = db?.active_play_offer_id
             )
         }
 
@@ -572,7 +653,12 @@ object SubscriptionManager {
                 promoStartAt = db?.promo_start_at,
                 promoEndAt = db?.promo_end_at,
                 promoExpiryLabel = db?.promo_expiry_label,
-                ctaButtonText = db?.cta_button_text
+                ctaButtonText = db?.cta_button_text,
+                yearlyPriceValue = db?.yearly_price ?: 2990.0,
+                googlePlayProductId = db?.google_play_product_id ?: "presyohan_vip",
+                playMonthlyPlanId = db?.play_monthly_plan_id ?: "vip-monthly",
+                playYearlyPlanId = db?.play_yearly_plan_id ?: "vip-yearly",
+                activePlayOfferId = db?.active_play_offer_id
             )
         }
 
@@ -614,7 +700,12 @@ object SubscriptionManager {
                 promoStartAt = db?.promo_start_at,
                 promoEndAt = db?.promo_end_at,
                 promoExpiryLabel = db?.promo_expiry_label,
-                ctaButtonText = db?.cta_button_text
+                ctaButtonText = db?.cta_button_text,
+                yearlyPriceValue = db?.yearly_price ?: 4990.0,
+                googlePlayProductId = db?.google_play_product_id ?: "presyohan_vip_multi",
+                playMonthlyPlanId = db?.play_monthly_plan_id ?: "vip-multi-monthly",
+                playYearlyPlanId = db?.play_yearly_plan_id ?: "vip-multi-yearly",
+                activePlayOfferId = db?.active_play_offer_id
             )
         }
 
@@ -656,7 +747,12 @@ object SubscriptionManager {
                 promoStartAt = db?.promo_start_at,
                 promoEndAt = db?.promo_end_at,
                 promoExpiryLabel = db?.promo_expiry_label,
-                ctaButtonText = db?.cta_button_text
+                ctaButtonText = db?.cta_button_text,
+                yearlyPriceValue = db?.yearly_price ?: 8990.0,
+                googlePlayProductId = db?.google_play_product_id ?: "presyohan_vip_chain",
+                playMonthlyPlanId = db?.play_monthly_plan_id ?: "vip-chain-monthly",
+                playYearlyPlanId = db?.play_yearly_plan_id ?: "vip-chain-yearly",
+                activePlayOfferId = db?.active_play_offer_id
             )
         }
 
@@ -733,7 +829,10 @@ object SubscriptionManager {
         expiresAtIso: String?,
         isAutoRenew: Boolean = false,
         wasRecentlyExpired: Boolean = false,
-        expiredTierName: String? = null
+        expiredTierName: String? = null,
+        subscriptionSource: String = "free",
+        subscriptionStatus: String = "inactive",
+        googlePlayProductId: String? = null
     ): UserSubscriptionDetails {
         val sanitizedTier = tierId.lowercase()
         val tierInfo = getTierInfo(sanitizedTier)
@@ -755,7 +854,10 @@ object SubscriptionManager {
                     isExpiringSoon = false,
                     isExpired = true,
                     formattedExpiryDate = null,
-                    expiredTierName = expiredTierName
+                    expiredTierName = expiredTierName,
+                    subscriptionSource = "free",
+                    subscriptionStatus = "expired",
+                    googlePlayProductId = googlePlayProductId
                 )
             }
             return UserSubscriptionDetails(
@@ -768,7 +870,10 @@ object SubscriptionManager {
                 daysRemaining = null,
                 isExpiringSoon = false,
                 isExpired = false,
-                formattedExpiryDate = null
+                formattedExpiryDate = null,
+                subscriptionSource = "free",
+                subscriptionStatus = "inactive",
+                googlePlayProductId = googlePlayProductId
             )
         }
 
@@ -784,7 +889,10 @@ object SubscriptionManager {
                 daysRemaining = null,
                 isExpiringSoon = false,
                 isExpired = false,
-                formattedExpiryDate = null
+                formattedExpiryDate = null,
+                subscriptionSource = subscriptionSource,
+                subscriptionStatus = subscriptionStatus.ifBlank { "active" },
+                googlePlayProductId = googlePlayProductId
             )
         }
 
@@ -801,7 +909,10 @@ object SubscriptionManager {
                 isExpiringSoon = false,
                 isExpired = true,
                 formattedExpiryDate = formattedDate,
-                expiredTierName = tierInfo.name
+                expiredTierName = tierInfo.name,
+                subscriptionSource = subscriptionSource,
+                subscriptionStatus = "expired",
+                googlePlayProductId = googlePlayProductId
             )
         }
 
@@ -812,12 +923,12 @@ object SubscriptionManager {
 
         // Case 3: Auto-Renewing Subscriptions (e.g. Monthly Google Play / Store Billing)
         if (isAutoRenew) {
-            val monthlyPriceFormatted = if (tierInfo.finalPriceValue % 1.0 == 0.0) {
-                "₱%.2f/mo".format(Locale.US, tierInfo.finalPriceValue)
+            val monthlyPriceFormatted = "₱%.2f/mo".format(Locale.US, tierInfo.finalPriceValue)
+            val statusText = if (subscriptionSource.equals("google_play", ignoreCase = true)) {
+                "Renews via Google Play on $formattedDate"
             } else {
-                "₱%.2f/mo".format(Locale.US, tierInfo.finalPriceValue)
+                "Renews automatically on $formattedDate ($monthlyPriceFormatted)"
             }
-            val statusText = "Renews automatically on $formattedDate ($monthlyPriceFormatted)"
 
             return UserSubscriptionDetails(
                 tierId = sanitizedTier,
@@ -829,17 +940,26 @@ object SubscriptionManager {
                 daysRemaining = days,
                 isExpiringSoon = false, // Auto-renew handles payment automatically
                 isExpired = false,
-                formattedExpiryDate = formattedDate
+                formattedExpiryDate = formattedDate,
+                subscriptionSource = subscriptionSource,
+                subscriptionStatus = subscriptionStatus.ifBlank { "active" },
+                googlePlayProductId = googlePlayProductId
             )
         }
 
-        // Case 4: Free Trial or Time-Bound Access (e.g., 7-Day PRO Trial / Admin Override)
+        // Case 4: Free Trial or Time-Bound Access (e.g., 7-Day PRO Trial / Admin Override / Canceled Play Sub)
         val remainingPart = when {
             days <= 0 -> "(Expires today)"
             days == 1L -> "(1 day remaining)"
             else -> "($days days remaining)"
         }
-        val statusText = "Expires on $formattedDate $remainingPart"
+        val statusText = if (subscriptionSource.equals("google_play", ignoreCase = true) &&
+            subscriptionStatus.equals("canceled", ignoreCase = true)
+        ) {
+            "Canceled in Google Play - active until $formattedDate"
+        } else {
+            "Expires on $formattedDate $remainingPart"
+        }
 
         return UserSubscriptionDetails(
             tierId = sanitizedTier,
@@ -851,7 +971,10 @@ object SubscriptionManager {
             daysRemaining = days,
             isExpiringSoon = isExpiringSoon,
             isExpired = false,
-            formattedExpiryDate = formattedDate
+            formattedExpiryDate = formattedDate,
+            subscriptionSource = subscriptionSource,
+            subscriptionStatus = subscriptionStatus.ifBlank { "active" },
+            googlePlayProductId = googlePlayProductId
         )
     }
 
@@ -868,13 +991,19 @@ object SubscriptionManager {
         val isAutoRenew = prefs.getBoolean("user_subscription_auto_renew", false)
         val wasExpired = prefs.getBoolean("user_subscription_was_expired", false)
         val expiredTierName = prefs.getString("user_subscription_expired_tier_name", null)
+        val source = prefs.getString("user_subscription_source", if (tierId == "free") "free" else "promo_claim") ?: "free"
+        val status = prefs.getString("user_subscription_status", if (tierId == "free") "inactive" else "active") ?: "inactive"
+        val playProductId = prefs.getString("user_google_play_product_id", null)
 
         return calculateSubscriptionDetails(
             tierId = tierId,
             expiresAtIso = expiresAt,
             isAutoRenew = isAutoRenew,
             wasRecentlyExpired = wasExpired,
-            expiredTierName = expiredTierName
+            expiredTierName = expiredTierName,
+            subscriptionSource = source,
+            subscriptionStatus = status,
+            googlePlayProductId = playProductId
         )
     }
 
@@ -884,7 +1013,10 @@ object SubscriptionManager {
         expiresAt: String?,
         isAutoRenew: Boolean = false,
         wasExpired: Boolean = false,
-        expiredTierName: String? = null
+        expiredTierName: String? = null,
+        subscriptionSource: String = if (tierId.equals("free", ignoreCase = true)) "free" else "promo_claim",
+        subscriptionStatus: String = if (tierId.equals("free", ignoreCase = true)) "inactive" else "active",
+        googlePlayProductId: String? = null
     ) {
         val prefs = context.getSharedPreferences("presyo_prefs", Context.MODE_PRIVATE)
         prefs.edit()
@@ -893,6 +1025,9 @@ object SubscriptionManager {
             .putBoolean("user_subscription_auto_renew", isAutoRenew)
             .putBoolean("user_subscription_was_expired", wasExpired)
             .putString("user_subscription_expired_tier_name", expiredTierName)
+            .putString("user_subscription_source", subscriptionSource)
+            .putString("user_subscription_status", subscriptionStatus)
+            .putString("user_google_play_product_id", googlePlayProductId)
             .apply()
     }
 
@@ -923,36 +1058,45 @@ object SubscriptionManager {
             val rawTier = profile?.subscription_tier ?: "free"
             val rawExpiresAt = profile?.subscription_expires_at
             val rawAutoRenew = profile?.subscription_auto_renew ?: false
+            val rawSource = profile?.subscription_source ?: if (rawTier == "free") "free" else "promo_claim"
+            val rawStatus = profile?.subscription_status ?: if (rawTier == "free") "inactive" else "active"
+            val rawPlayProductId = profile?.google_play_product_id
 
             val details = calculateSubscriptionDetails(
                 tierId = rawTier,
                 expiresAtIso = rawExpiresAt,
-                isAutoRenew = rawAutoRenew
+                isAutoRenew = rawAutoRenew,
+                subscriptionSource = rawSource,
+                subscriptionStatus = rawStatus,
+                googlePlayProductId = rawPlayProductId
             )
 
-            // Graceful Expiration Fallback: If expired, downgrade user in Supabase to free without deleting stores/products
+            // Graceful Expiration Fallback: If expired, downgrade user in Supabase to free without deleting stores/products.
+            // Skip direct client write when subscription_source == "google_play" (server webhook / RTDN owns Play records).
             if (details.isExpired && rawTier != "free") {
                 val expiredTierInfo = getTierInfo(rawTier)
-                try {
-                    val payload = buildJsonObject {
-                        put("subscription_tier", "free")
-                        put("subscription_expires_at", kotlinx.serialization.json.JsonNull)
-                        put("subscription_auto_renew", false)
+                if (!rawSource.equals("google_play", ignoreCase = true)) {
+                    try {
+                        val payload = buildJsonObject {
+                            put("subscription_tier", "free")
+                            put("subscription_expires_at", kotlinx.serialization.json.JsonNull)
+                            put("subscription_auto_renew", false)
+                        }
+                        SupabaseProvider.client.postgrest["app_users"].update(payload) {
+                            filter { eq("id", userId) }
+                        }
+                        // Sync stores owned by this user to free as well
+                        val storePayload = buildJsonObject {
+                            put("subscription_tier", "free")
+                            put("subscription_expires_at", kotlinx.serialization.json.JsonNull)
+                            put("subscription_auto_renew", false)
+                        }
+                        SupabaseProvider.client.postgrest["stores"].update(storePayload) {
+                            filter { eq("owner_id", userId) }
+                        }
+                    } catch (ex: Exception) {
+                        Log.w("SubscriptionManager", "Note: Graceful expiration sync failed: ${ex.message}")
                     }
-                    SupabaseProvider.client.postgrest["app_users"].update(payload) {
-                        filter { eq("id", userId) }
-                    }
-                    // Sync stores owned by this user to free as well
-                    val storePayload = buildJsonObject {
-                        put("subscription_tier", "free")
-                        put("subscription_expires_at", kotlinx.serialization.json.JsonNull)
-                        put("subscription_auto_renew", false)
-                    }
-                    SupabaseProvider.client.postgrest["stores"].update(storePayload) {
-                        filter { eq("owner_id", userId) }
-                    }
-                } catch (ex: Exception) {
-                    Log.w("SubscriptionManager", "Note: Graceful expiration sync failed: ${ex.message}")
                 }
 
                 saveCachedDetails(
@@ -961,7 +1105,10 @@ object SubscriptionManager {
                     expiresAt = null,
                     isAutoRenew = false,
                     wasExpired = true,
-                    expiredTierName = expiredTierInfo.name
+                    expiredTierName = expiredTierInfo.name,
+                    subscriptionSource = rawSource,
+                    subscriptionStatus = "expired",
+                    googlePlayProductId = rawPlayProductId
                 )
 
                 return@withContext details.copy(
@@ -978,7 +1125,10 @@ object SubscriptionManager {
                 expiresAt = details.expiresAtIso,
                 isAutoRenew = details.isAutoRenew,
                 wasExpired = false,
-                expiredTierName = null
+                expiredTierName = null,
+                subscriptionSource = details.subscriptionSource,
+                subscriptionStatus = details.subscriptionStatus,
+                googlePlayProductId = details.googlePlayProductId
             )
             return@withContext details
         } catch (e: Exception) {

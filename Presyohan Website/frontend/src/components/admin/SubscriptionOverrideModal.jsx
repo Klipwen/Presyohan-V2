@@ -155,7 +155,9 @@ export default function SubscriptionOverrideModal({ user, tiers = [], isOpen, on
           .from('app_users')
           .update({
             subscription_tier: selectedTier,
-            subscription_expires_at: calculatedExpiry
+            subscription_expires_at: calculatedExpiry,
+            subscription_source: selectedTier === 'free' ? 'free' : 'admin_override',
+            subscription_status: selectedTier === 'free' ? 'inactive' : 'active'
           })
           .eq('id', user.id);
 

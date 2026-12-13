@@ -54,6 +54,8 @@ class PosHomeActivity : AppCompatActivity() {
 
     private var currentTabTag: String = "home"
     private var isSwitchingMode = false
+    @Suppress("unused")
+    private val playInAppUpdateHelper = PlayInAppUpdateHelper(this)
 
     @Serializable
     private data class UnreadNotifRow(val id: String)
@@ -99,6 +101,7 @@ class PosHomeActivity : AppCompatActivity() {
         SessionManager.markStoreHome(this, storeId, storeName)
         loadUnreadNotificationBadge()
         checkStoreWideActiveMode()
+        ReusableDialogHelper.checkAndShowBroadcast(this, lifecycleScope)
 
         if (storeId.isNotBlank() && PosOfflineQueue.getCountForStore(this, storeId) > 0) {
             lifecycleScope.launch {

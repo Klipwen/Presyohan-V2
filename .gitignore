@@ -2,7 +2,13 @@
 
 # Ignore temp files and logs
 temp files/
+tempfiles/
 *.log
+
+# Never commit Google Cloud / Play Service Account private keys
+*presyohan-v2-*.json
+*service-account*.json
+*firebase-adminsdk*.json
 
 # Build artifacts (ensure mobile module already ignores its local build)
 build/

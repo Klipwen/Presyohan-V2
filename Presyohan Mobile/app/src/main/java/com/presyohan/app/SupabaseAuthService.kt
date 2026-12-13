@@ -438,7 +438,11 @@ data class AppUserRow(
     val role: String? = "user",
     val subscription_tier: String? = "free",
     val subscription_expires_at: String? = null,
-    val subscription_auto_renew: Boolean? = false
+    val subscription_auto_renew: Boolean? = false,
+    val subscription_source: String? = "free",
+    val subscription_status: String? = "inactive",
+    val google_play_product_id: String? = null,
+    val google_play_base_plan_id: String? = null
 )
 
 @kotlinx.serialization.Serializable

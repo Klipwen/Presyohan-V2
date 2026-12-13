@@ -12,16 +12,32 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
+import com.presyohan.app.BillingMode
+import com.presyohan.app.GooglePlayBillingManager
 import com.presyohan.app.R
+import com.presyohan.app.SubscriptionConfig
 import com.presyohan.app.SubscriptionTierInfo
+import java.util.Locale
 
 class PaywallCardAdapter(
     private var tiers: List<SubscriptionTierInfo>,
     private val onOpenFullBenefits: (String) -> Unit
 ) : RecyclerView.Adapter<PaywallCardAdapter.CardViewHolder>() {
 
+    private var isYearlyBilling: Boolean = false
+    private var livePlayOffers: Map<String, GooglePlayBillingManager.LivePlayOffer> = emptyMap()
+
     fun updateTiers(newTiers: List<SubscriptionTierInfo>) {
         this.tiers = newTiers
+        notifyDataSetChanged()
+    }
+
+    fun updateBillingState(
+        isYearly: Boolean,
+        offers: Map<String, GooglePlayBillingManager.LivePlayOffer>
+    ) {
+        this.isYearlyBilling = isYearly
+        this.livePlayOffers = offers
         notifyDataSetChanged()
     }
 
@@ -32,7 +48,7 @@ class PaywallCardAdapter(
 
     override fun onBindViewHolder(holder: CardViewHolder, position: Int) {
         val tier = tiers[position]
-        holder.bind(tier, onOpenFullBenefits)
+        holder.bind(tier, isYearlyBilling, livePlayOffers[tier.id], onOpenFullBenefits)
     }
 
     override fun getItemCount(): Int = tiers.size
@@ -51,9 +67,15 @@ class PaywallCardAdapter(
         private val layoutCardBenefitsContainer: LinearLayout = itemView.findViewById(R.id.layoutCardBenefitsContainer)
         private val btnCardViewFullBenefits: TextView = itemView.findViewById(R.id.btnCardViewFullBenefits)
 
-        fun bind(tier: SubscriptionTierInfo, onOpenFullBenefits: (String) -> Unit) {
+        fun bind(
+            tier: SubscriptionTierInfo,
+            isYearlyBilling: Boolean,
+            liveOffer: GooglePlayBillingManager.LivePlayOffer?,
+            onOpenFullBenefits: (String) -> Unit
+        ) {
             val context = itemView.context
             val isVip = com.presyohan.app.SubscriptionManager.isVipTier(tier.id)
+            val isGooglePlayMode = SubscriptionConfig.BILLING_MODE == BillingMode.GOOGLE_PLAY_BILLING
 
             // Card Border & Background
             cardContainer.setBackgroundResource(if (isVip) R.drawable.bg_paywall_card_vip else R.drawable.bg_paywall_card_pro)
@@ -67,31 +89,54 @@ class PaywallCardAdapter(
             tvCardTierTitle.text = tier.name
             tvCardTierTitle.setTextColor(primaryColor)
 
-            // Prices
-            tvCardEffectivePrice.text = tier.effectivePriceText
+            // Prices (Google Play live localized pricing in GOOGLE_PLAY_BILLING mode)
             tvCardEffectivePrice.setTextColor(primaryColor)
-
-            if (tier.originalPriceText != null) {
-                tvCardOriginalPrice.text = tier.originalPriceText
-                tvCardOriginalPrice.paintFlags = tvCardOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-                tvCardOriginalPrice.visibility = View.VISIBLE
+            if (isGooglePlayMode) {
+                if (liveOffer != null) {
+                    tvCardEffectivePrice.text = liveOffer.formattedPrice
+                    tvCardPeriod.text = if (isYearlyBilling) "/ year" else "/ month"
+                    tvCardOriginalPrice.visibility = View.GONE
+                } else {
+                    tvCardEffectivePrice.text = if (isYearlyBilling) tier.effectiveYearlyPriceText else tier.effectivePriceText
+                    tvCardPeriod.text = if (isYearlyBilling) "/ year" else "/ month"
+                    if (!isYearlyBilling && tier.originalPriceText != null) {
+                        tvCardOriginalPrice.text = tier.originalPriceText
+                        tvCardOriginalPrice.paintFlags = tvCardOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                        tvCardOriginalPrice.visibility = View.VISIBLE
+                    } else {
+                        tvCardOriginalPrice.visibility = View.GONE
+                    }
+                }
             } else {
-                tvCardOriginalPrice.visibility = View.GONE
+                tvCardEffectivePrice.text = tier.effectivePriceText
+                if (tier.originalPriceText != null) {
+                    tvCardOriginalPrice.text = tier.originalPriceText
+                    tvCardOriginalPrice.paintFlags = tvCardOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                    tvCardOriginalPrice.visibility = View.VISIBLE
+                } else {
+                    tvCardOriginalPrice.visibility = View.GONE
+                }
+                tvCardPeriod.text = tier.periodText
             }
 
-            tvCardPeriod.text = tier.periodText
-
             // Promo expiration
-            if (!tier.promoExpirationText.isNullOrBlank()) {
+            if (!tier.promoExpirationText.isNullOrBlank() && !isYearlyBilling) {
                 tvCardPromoExpiration.text = tier.promoExpirationText
                 tvCardPromoExpiration.visibility = View.VISIBLE
             } else {
                 tvCardPromoExpiration.visibility = View.GONE
             }
 
-            // Promo Badge Chip
-            if (!tier.effectiveBadgeText.isNullOrBlank()) {
-                tvCardPromoBadge.text = tier.effectiveBadgeText
+            // Promo / Trial / Yearly Badge Chip
+            val badgeText = when {
+                isGooglePlayMode && !liveOffer?.freeTrialLabel.isNullOrBlank() ->
+                    liveOffer?.freeTrialLabel?.uppercase(Locale.US)
+                isGooglePlayMode && isYearlyBilling ->
+                    "SAVE WITH YEARLY"
+                else -> tier.effectiveBadgeText
+            }
+            if (!badgeText.isNullOrBlank()) {
+                tvCardPromoBadge.text = badgeText
                 tvCardPromoBadge.setBackgroundResource(if (isVip) R.drawable.bg_promo_chip_teal else R.drawable.bg_promo_chip_orange)
                 tvCardPromoBadge.setTextColor(primaryColor)
                 tvCardPromoBadge.visibility = View.VISIBLE
@@ -213,7 +258,7 @@ class PaywallCardAdapter(
                     }
                     layoutParams = tvLp
                     text = benefitText
-                    setTextColor(Color.parseColor("#1E293B"))
+                    setTextColor(Color.parseColor("#334155"))
                     textSize = 11.5f
                     if (benefitText.contains("Unlimited", ignoreCase = true) || isVip) {
                         typeface = Typeface.DEFAULT_BOLD

@@ -17,7 +17,7 @@ object SubscriptionConfig {
      * Active Billing Mode.
      * To activate paid Google Play in-app purchases in the future, change this to [BillingMode.GOOGLE_PLAY_BILLING].
      */
-    val BILLING_MODE: BillingMode = BillingMode.PROMO_CLAIM_FREE
+    val BILLING_MODE: BillingMode = BillingMode.GOOGLE_PLAY_BILLING
 
     /**
      * Controls the visibility of VIP tier cards, tabs, and upgrade prompts across the mobile app.

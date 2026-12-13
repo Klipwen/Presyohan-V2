@@ -42,4 +42,9 @@
 -dontwarn org.slf4j.**
 -dontwarn javax.annotation.**
 -keep class com.presyohan.app.model.** { *; }
--keep class com.presyohan.app.** implements kotlinx.serialization.KSerializer { *; }
+-keep class com.presyohan.app.** implements kotlinx.serialization.KSerializer { *; }
+
+## Google Play Billing & In-App Updates
+-keep class com.android.billingclient.** { *; }
+-keep class com.google.android.gms.internal.play_billing.** { *; }
+-keep class com.google.android.play.core.** { *; }

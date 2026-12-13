@@ -188,6 +188,13 @@ dependencies {
     // QR Code generation & scanning
     implementation("com.google.zxing:core:3.5.3")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+
+    // Google Play Billing Library 9.2.1 (Stage 3 direct Play Store subscriptions)
+    implementation("com.android.billingclient:billing-ktx:9.2.1")
+
+    // Google Play In-App Updates (Immediate for forced updates, Flexible for optional updates)
+    implementation("com.google.android.play:app-update:2.1.0")
+    implementation("com.google.android.play:app-update-ktx:2.1.0")
 }
 
 // Tasks for version incrementation

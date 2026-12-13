@@ -361,7 +361,11 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 }
 
                 btnActiveCancelAction.visibility = View.VISIBLE
-                btnActiveCancelAction.text = "CANCEL SUBSCRIPTION"
+                btnActiveCancelAction.text = if (isManagedByGooglePlay(details)) {
+                    "MANAGE IN GOOGLE PLAY"
+                } else {
+                    "CANCEL SUBSCRIPTION"
+                }
                 btnActiveCancelAction.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
                 btnActiveCancelAction.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
                 btnActiveCancelAction.setOnClickListener {
@@ -410,7 +414,11 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                     btnActiveUpgradeAction.visibility = View.GONE
                 }
                 btnActiveCancelAction.visibility = View.VISIBLE
-                btnActiveCancelAction.text = "CANCEL SUBSCRIPTION"
+                btnActiveCancelAction.text = if (isManagedByGooglePlay(details)) {
+                    "MANAGE IN GOOGLE PLAY"
+                } else {
+                    "CANCEL SUBSCRIPTION"
+                }
                 btnActiveCancelAction.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
                 btnActiveCancelAction.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
                 btnActiveCancelAction.setOnClickListener {
@@ -739,8 +747,30 @@ class SubscriptionStatusActivity : AppCompatActivity() {
         }
     }
 
+    private fun isManagedByGooglePlay(details: UserSubscriptionDetails): Boolean {
+        if (details.subscriptionSource.equals("google_play", ignoreCase = true)) return true
+        return SubscriptionConfig.BILLING_MODE == BillingMode.GOOGLE_PLAY_BILLING &&
+            SubscriptionManager.isPaidTier(details.tierId) &&
+            !details.subscriptionSource.equals("admin_override", ignoreCase = true)
+    }
+
     private fun showCancelSubscriptionDialog(details: UserSubscriptionDetails) {
         val tierName = details.tierInfo.name
+        if (isManagedByGooglePlay(details)) {
+            val productId = details.googlePlayProductId ?: details.tierInfo.resolvePlayProductId()
+            ReusableDialogHelper.showCustomDialog(
+                context = this,
+                title = "Manage in Google Play",
+                message = "Your $tierName subscription is billed through Google Play. You can pause, change payment method, or cancel anytime in Google Play subscriptions.",
+                positiveButtonText = "Open Google Play",
+                positiveAction = {
+                    GooglePlayBillingManager.openGooglePlayManageSubscriptions(this, productId)
+                },
+                negativeButtonText = "Close"
+            )
+            return
+        }
+
         val message = if (details.isAutoRenew) {
             "Cancel auto-renewal for $tierName?\n\nYour account will switch to Free tier limits. Your stores and catalog items will remain safe."
         } else {
