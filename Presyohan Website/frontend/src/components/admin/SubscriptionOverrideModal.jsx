@@ -163,27 +163,18 @@ export default function SubscriptionOverrideModal({ user, tiers = [], isOpen, on
 
         if (userUpdateError) throw userUpdateError;
 
-        // Synchronize stores owned by this user
-        const { data: ownedStoreRows } = await supabase
-          .from('store_members')
-          .select('store_id')
-          .eq('user_id', user.id);
+        // Synchronize stores created by this user
+        const { error: storeUpdateError } = await supabase
+          .from('stores')
+          .update({
+            subscription_tier: selectedTier,
+            subscription_expires_at: calculatedExpiry,
+            updated_at: new Date().toISOString()
+          })
+          .eq('billing_owner_id', user.id);
 
-        const storeIds = (ownedStoreRows || []).map(r => r.store_id);
-
-        if (storeIds.length > 0) {
-          const { error: storeUpdateError } = await supabase
-            .from('stores')
-            .update({
-              subscription_tier: selectedTier,
-              subscription_expires_at: calculatedExpiry,
-              updated_at: new Date().toISOString()
-            })
-            .in('id', storeIds);
-
-          if (storeUpdateError) {
-            console.warn('Note: Could not update stores table:', storeUpdateError.message);
-          }
+        if (storeUpdateError) {
+          console.warn('Note: Could not update stores table:', storeUpdateError.message);
         }
       }
 
@@ -408,7 +399,7 @@ export default function SubscriptionOverrideModal({ user, tiers = [], isOpen, on
                 { id: 'pro', desc: '10 stores, 500 items, exports & cloning (no POS).' },
                 { id: 'vip', desc: `${formatSlotLabel(getTierPosCap('vip'))} + full POS.` },
                 { id: 'vip_multi', desc: `${formatSlotLabel(getTierPosCap('vip_multi'))} (Admin editable).` },
-                { id: 'vip_chain', desc: `${formatSlotLabel(getTierPosCap('vip_chain'))} — auto-unlocks all.` }
+                { id: 'vip_chain', desc: `${formatSlotLabel(getTierPosCap('vip_chain'))} (owner chooses stores to upgrade).` }
               ].map((opt) => {
                 const meta = TIER_META[opt.id];
                 const isSelected = selectedTier === opt.id;

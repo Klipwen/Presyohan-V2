@@ -422,7 +422,7 @@ const DEFAULT_TIERS = [
     has_customer_pairing: true,
     has_priority_support: true,
     description: 'Unlimited Upgraded POS Stores for high-volume chains & enterprise store owners.',
-    merchant_benefits: ["Unlimited Upgraded POS Stores", "Auto-Unlock POS on Every New Branch", "Full Counter Checkout & E-Receipts", "Live Inventory & Stock Auto-Deduct", "Lista Utang Ledger & Net Profit Reports", "100 AI Parses / day", "Unlimited PDF & Excel Exports", "24/7 VIP Priority Support"],
+    merchant_benefits: ["Unlimited Upgraded POS Stores", "Upgrade Any Branch Anytime", "Full Counter Checkout & E-Receipts", "Live Inventory & Stock Auto-Deduct", "Lista Utang Ledger & Net Profit Reports", "100 AI Parses / day", "Unlimited PDF & Excel Exports", "24/7 VIP Priority Support"],
     customer_benefits: ["Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"]
   }
 ];
