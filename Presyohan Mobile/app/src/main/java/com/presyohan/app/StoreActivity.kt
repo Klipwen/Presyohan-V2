@@ -85,6 +85,8 @@ class StoreActivity : AppCompatActivity() {
 
     // Export permission handler
     private var lastExportFilenamePending: String? = null
+    @Suppress("unused")
+    private val playInAppUpdateHelper = PlayInAppUpdateHelper(this)
     private val requestNotifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val pending = lastExportFilenamePending
         lastExportFilenamePending = null

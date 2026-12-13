@@ -175,10 +175,17 @@ export const mergeTierWithDefaults = (def, fromDb) => {
   if (fromDb.tier_id) result.tier_id = fromDb.tier_id;
   if (fromDb.name) result.name = fromDb.name;
   if (fromDb.price !== undefined && fromDb.price !== null) result.price = Number(fromDb.price);
+  if (fromDb.yearly_price !== undefined && fromDb.yearly_price !== null) result.yearly_price = Number(fromDb.yearly_price);
   if (fromDb.discount_percent !== undefined && fromDb.discount_percent !== null) result.discount_percent = Number(fromDb.discount_percent);
   if (fromDb.billing_period) result.billing_period = fromDb.billing_period;
   if (fromDb.trial_days !== undefined && fromDb.trial_days !== null) result.trial_days = Number(fromDb.trial_days);
   if (fromDb.display_order !== undefined && fromDb.display_order !== null) result.display_order = Number(fromDb.display_order);
+
+  result.google_play_product_id = val(fromDb.google_play_product_id, def.google_play_product_id);
+  result.play_monthly_plan_id = val(fromDb.play_monthly_plan_id, def.play_monthly_plan_id);
+  result.play_yearly_plan_id = val(fromDb.play_yearly_plan_id, def.play_yearly_plan_id);
+  result.active_play_offer_id = fromDb.active_play_offer_id !== undefined ? fromDb.active_play_offer_id : def.active_play_offer_id;
+  result.last_play_sync_at = fromDb.last_play_sync_at !== undefined ? fromDb.last_play_sync_at : def.last_play_sync_at;
 
   result.promo_price = fromDb.promo_price !== undefined ? fromDb.promo_price : def.promo_price;
   result.promo_badge = val(fromDb.promo_badge, def.promo_badge);
@@ -222,6 +229,12 @@ const DEFAULT_TIERS = [
     tier_id: 'free',
     name: 'Free Tier',
     price: 0,
+    yearly_price: null,
+    google_play_product_id: null,
+    play_monthly_plan_id: null,
+    play_yearly_plan_id: null,
+    active_play_offer_id: null,
+    last_play_sync_at: null,
     discount_percent: 0,
     promo_price: null,
     promo_badge: 'BASIC PLAN',
@@ -256,6 +269,12 @@ const DEFAULT_TIERS = [
     tier_id: 'pro',
     name: 'PRO Tier',
     price: 99,
+    yearly_price: 999,
+    google_play_product_id: 'presyohan_pro',
+    play_monthly_plan_id: 'pro-monthly',
+    play_yearly_plan_id: 'pro-yearly',
+    active_play_offer_id: null,
+    last_play_sync_at: null,
     discount_percent: 0,
     promo_price: null,
     promo_badge: '7 DAYS TRIAL',
@@ -290,6 +309,12 @@ const DEFAULT_TIERS = [
     tier_id: 'vip',
     name: 'VIP Single',
     price: 299,
+    yearly_price: 2990,
+    google_play_product_id: 'presyohan_vip',
+    play_monthly_plan_id: 'vip-monthly',
+    play_yearly_plan_id: 'vip-yearly',
+    active_play_offer_id: null,
+    last_play_sync_at: null,
     discount_percent: 0,
     promo_price: null,
     promo_badge: '1 POS STORE',
@@ -324,6 +349,12 @@ const DEFAULT_TIERS = [
     tier_id: 'vip_multi',
     name: 'VIP Multi',
     price: 499,
+    yearly_price: 4990,
+    google_play_product_id: 'presyohan_vip_multi',
+    play_monthly_plan_id: 'vip-multi-monthly',
+    play_yearly_plan_id: 'vip-multi-yearly',
+    active_play_offer_id: null,
+    last_play_sync_at: null,
     discount_percent: 0,
     promo_price: null,
     promo_badge: 'MULTI-BRANCH POS',
@@ -358,6 +389,12 @@ const DEFAULT_TIERS = [
     tier_id: 'vip_chain',
     name: 'VIP Chain',
     price: 899,
+    yearly_price: 8990,
+    google_play_product_id: 'presyohan_vip_chain',
+    play_monthly_plan_id: 'vip-chain-monthly',
+    play_yearly_plan_id: 'vip-chain-yearly',
+    active_play_offer_id: null,
+    last_play_sync_at: null,
     discount_percent: 0,
     promo_price: null,
     promo_badge: 'UNLIMITED POS',
@@ -407,10 +444,20 @@ export default function SubscriptionManagement() {
   const [overrideActionLoading, setOverrideActionLoading] = useState(null);
   const [mutating, setMutating] = useState(false);
 
+  // Google Play Price Sync State
+  const [syncingPlayPrice, setSyncingPlayPrice] = useState(false);
+  const [playMigrateExisting, setPlayMigrateExisting] = useState(false);
+  const [playSyncFeedback, setPlaySyncFeedback] = useState(null);
+
   // Categorized Benefit Management State in Edit Modal
   const [newBenefitCategory, setNewBenefitCategory] = useState('merchant'); // 'merchant' | 'customer'
   const [newBenefitText, setNewBenefitText] = useState('');
   const [benefitTabFilter, setBenefitTabFilter] = useState('all'); // 'all' | 'merchant' | 'customer'
+
+  useEffect(() => {
+    setPlaySyncFeedback(null);
+    setPlayMigrateExisting(false);
+  }, [editingTier?.tier_id]);
 
   useEffect(() => {
     loadTiersAndData();
@@ -484,6 +531,16 @@ export default function SubscriptionManagement() {
         tier_id: editingTier.tier_id,
         name: editingTier.name,
         price: Number(editingTier.price || 0),
+        yearly_price:
+          editingTier.tier_id === 'free'
+            ? null
+            : editingTier.yearly_price !== '' && editingTier.yearly_price !== null && editingTier.yearly_price !== undefined
+              ? Number(editingTier.yearly_price)
+              : null,
+        google_play_product_id: editingTier.tier_id === 'free' ? null : (editingTier.google_play_product_id?.trim() || null),
+        play_monthly_plan_id: editingTier.tier_id === 'free' ? null : (editingTier.play_monthly_plan_id?.trim() || null),
+        play_yearly_plan_id: editingTier.tier_id === 'free' ? null : (editingTier.play_yearly_plan_id?.trim() || null),
+        active_play_offer_id: editingTier.tier_id === 'free' ? null : (editingTier.active_play_offer_id?.trim() || null),
         discount_percent: Number(editingTier.discount_percent || 0),
         promo_price: editingTier.promo_price !== undefined ? editingTier.promo_price : null,
         promo_badge: editingTier.promo_badge || null,
@@ -536,6 +593,97 @@ export default function SubscriptionManagement() {
       alert('Error updating tier: ' + err.message);
     } finally {
       setMutating(false);
+    }
+  };
+
+  const handleSyncPriceToGooglePlay = async () => {
+    if (!editingTier || editingTier.tier_id === 'free') return;
+
+    const monthlyPrice = Number(editingTier.price || 0);
+    const yearlyPrice =
+      editingTier.yearly_price !== '' && editingTier.yearly_price !== null && editingTier.yearly_price !== undefined
+        ? Number(editingTier.yearly_price)
+        : null;
+    const productId = editingTier.google_play_product_id?.trim();
+
+    if (!productId) {
+      setPlaySyncFeedback({ ok: false, text: 'Enter a Google Play Product ID before syncing.' });
+      return;
+    }
+    if (monthlyPrice <= 0) {
+      setPlaySyncFeedback({ ok: false, text: 'Monthly Base Price must be greater than 0.' });
+      return;
+    }
+
+    setSyncingPlayPrice(true);
+    setPlaySyncFeedback(null);
+    try {
+      // Persist the latest price & Play IDs in Supabase first so DB and Play Console stay aligned
+      const { error: saveErr } = await supabase
+        .from('subscription_tiers')
+        .update({
+          price: monthlyPrice,
+          yearly_price: yearlyPrice,
+          google_play_product_id: productId,
+          play_monthly_plan_id: editingTier.play_monthly_plan_id?.trim() || null,
+          play_yearly_plan_id: editingTier.play_yearly_plan_id?.trim() || null,
+          active_play_offer_id: editingTier.active_play_offer_id?.trim() || null,
+          updated_at: new Date().toISOString()
+        })
+        .eq('tier_id', editingTier.tier_id);
+
+      if (saveErr) throw saveErr;
+
+      const { data, error: fnErr } = await supabase.functions.invoke('sync-play-store-pricing', {
+        body: {
+          tierId: editingTier.tier_id,
+          monthlyPrice,
+          yearlyPrice,
+          productId,
+          monthlyPlanId: editingTier.play_monthly_plan_id?.trim() || undefined,
+          yearlyPlanId: editingTier.play_yearly_plan_id?.trim() || undefined,
+          migrateExisting: playMigrateExisting
+        }
+      });
+
+      if (fnErr) {
+        throw new Error(fnErr.message || 'Edge Function sync failed.');
+      }
+      if (data?.error) {
+        throw new Error(data.error);
+      }
+
+      const syncedAt = data?.synced_at || data?.syncedAt || new Date().toISOString();
+      setEditingTier(prev => (prev ? { ...prev, last_play_sync_at: syncedAt } : prev));
+      setTiers(prev =>
+        prev.map(t =>
+          t.tier_id === editingTier.tier_id
+            ? {
+                ...t,
+                price: monthlyPrice,
+                yearly_price: yearlyPrice,
+                google_play_product_id: productId,
+                play_monthly_plan_id: editingTier.play_monthly_plan_id?.trim() || null,
+                play_yearly_plan_id: editingTier.play_yearly_plan_id?.trim() || null,
+                active_play_offer_id: editingTier.active_play_offer_id?.trim() || null,
+                last_play_sync_at: syncedAt
+              }
+            : t
+        )
+      );
+
+      setPlaySyncFeedback({
+        ok: true,
+        text: `Synced to Google Play (${productId}) — Monthly ₱${monthlyPrice}${yearlyPrice ? `, Yearly ₱${yearlyPrice}` : ''}.`
+      });
+    } catch (err) {
+      console.error('Google Play price sync error:', err);
+      setPlaySyncFeedback({
+        ok: false,
+        text: err.message || 'Could not sync price to Google Play. Check service account setup.'
+      });
+    } finally {
+      setSyncingPlayPrice(false);
     }
   };
 
@@ -1625,6 +1773,208 @@ export default function SubscriptionManagement() {
                             </div>
                           </div>
                         </div>
+
+                        {/* Sub-Card 1B: Google Play Billing & Auto-Price Sync */}
+                        {editingTier.tier_id !== 'free' && (
+                          <div style={{
+                            background: 'linear-gradient(135deg, #F0FDFA 0%, #FFFBEB 100%)',
+                            padding: '18px',
+                            borderRadius: '18px',
+                            border: '1.5px solid #99F6E4',
+                            marginBottom: '16px'
+                          }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0F766E', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                                Google Play Billing &amp; Auto-Price Sync
+                              </div>
+                              <span style={{
+                                fontSize: '0.72rem',
+                                fontWeight: 700,
+                                color: '#475569',
+                                backgroundColor: '#FFFFFF',
+                                border: '1px solid #CBD5E1',
+                                padding: '3px 10px',
+                                borderRadius: '10px'
+                              }}>
+                                {editingTier.last_play_sync_at
+                                  ? `Last synced: ${new Date(editingTier.last_play_sync_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+                                  : 'Not synced to Google Play yet'}
+                              </span>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
+                              <div>
+                                <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F766E', display: 'block', marginBottom: '5px' }}>
+                                  Yearly Price (PHP)
+                                </label>
+                                <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+                                  <span style={{ position: 'absolute', left: '12px', fontWeight: 900, color: '#0F766E', fontSize: '0.95rem', pointerEvents: 'none' }}>₱</span>
+                                  <input
+                                    type="number"
+                                    className="admin-search-input"
+                                    placeholder="e.g. 2990"
+                                    style={{
+                                      width: '100%',
+                                      paddingLeft: '30px',
+                                      fontWeight: 800,
+                                      fontSize: '0.95rem',
+                                      color: '#023047',
+                                      backgroundColor: '#FFFFFF',
+                                      border: '1.5px solid #99F6E4',
+                                      borderRadius: '12px',
+                                      height: '42px'
+                                    }}
+                                    value={editingTier.yearly_price ?? ''}
+                                    onChange={(e) => setEditingTier({ ...editingTier, yearly_price: e.target.value === '' ? null : parseFloat(e.target.value) })}
+                                  />
+                                </div>
+                              </div>
+
+                              <div>
+                                <label style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0F766E', display: 'block', marginBottom: '5px' }}>
+                                  Google Play Product ID (SKU)
+                                </label>
+                                <input
+                                  type="text"
+                                  className="admin-search-input"
+                                  placeholder="e.g. presyohan_vip"
+                                  style={{
+                                    width: '100%',
+                                    fontWeight: 700,
+                                    fontSize: '0.88rem',
+                                    color: '#023047',
+                                    backgroundColor: '#FFFFFF',
+                                    border: '1.5px solid #99F6E4',
+                                    borderRadius: '12px',
+                                    height: '42px',
+                                    paddingLeft: '12px'
+                                  }}
+                                  value={editingTier.google_play_product_id ?? ''}
+                                  onChange={(e) => setEditingTier({ ...editingTier, google_play_product_id: e.target.value })}
+                                />
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+                              <div>
+                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                                  Monthly Base Plan ID
+                                </label>
+                                <input
+                                  type="text"
+                                  className="admin-search-input"
+                                  placeholder="vip-monthly"
+                                  style={{
+                                    width: '100%',
+                                    fontWeight: 600,
+                                    fontSize: '0.82rem',
+                                    color: '#023047',
+                                    backgroundColor: '#FFFFFF',
+                                    border: '1px solid #CBD5E1',
+                                    borderRadius: '10px',
+                                    height: '38px',
+                                    paddingLeft: '10px'
+                                  }}
+                                  value={editingTier.play_monthly_plan_id ?? ''}
+                                  onChange={(e) => setEditingTier({ ...editingTier, play_monthly_plan_id: e.target.value })}
+                                />
+                              </div>
+
+                              <div>
+                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                                  Yearly Base Plan ID
+                                </label>
+                                <input
+                                  type="text"
+                                  className="admin-search-input"
+                                  placeholder="vip-yearly"
+                                  style={{
+                                    width: '100%',
+                                    fontWeight: 600,
+                                    fontSize: '0.82rem',
+                                    color: '#023047',
+                                    backgroundColor: '#FFFFFF',
+                                    border: '1px solid #CBD5E1',
+                                    borderRadius: '10px',
+                                    height: '38px',
+                                    paddingLeft: '10px'
+                                  }}
+                                  value={editingTier.play_yearly_plan_id ?? ''}
+                                  onChange={(e) => setEditingTier({ ...editingTier, play_yearly_plan_id: e.target.value })}
+                                />
+                              </div>
+
+                              <div>
+                                <label style={{ fontSize: '0.74rem', fontWeight: 700, color: '#475569', display: 'block', marginBottom: '4px' }}>
+                                  Active Offer ID (Optional)
+                                </label>
+                                <input
+                                  type="text"
+                                  className="admin-search-input"
+                                  placeholder="e.g. trial-7d"
+                                  style={{
+                                    width: '100%',
+                                    fontWeight: 600,
+                                    fontSize: '0.82rem',
+                                    color: '#023047',
+                                    backgroundColor: '#FFFFFF',
+                                    border: '1px solid #CBD5E1',
+                                    borderRadius: '10px',
+                                    height: '38px',
+                                    paddingLeft: '10px'
+                                  }}
+                                  value={editingTier.active_play_offer_id ?? ''}
+                                  onChange={(e) => setEditingTier({ ...editingTier, active_play_offer_id: e.target.value })}
+                                />
+                              </div>
+                            </div>
+
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+                              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '7px', fontSize: '0.78rem', fontWeight: 600, color: '#334155', cursor: 'pointer' }}>
+                                <input
+                                  type="checkbox"
+                                  checked={playMigrateExisting}
+                                  onChange={(e) => setPlayMigrateExisting(e.target.checked)}
+                                />
+                                Migrate existing subscribers to new price
+                              </label>
+
+                              <button
+                                type="button"
+                                disabled={syncingPlayPrice || mutating}
+                                onClick={handleSyncPriceToGooglePlay}
+                                style={{
+                                  padding: '9px 16px',
+                                  borderRadius: '11px',
+                                  border: 'none',
+                                  backgroundColor: '#219EBC',
+                                  color: '#FFFFFF',
+                                  fontWeight: 800,
+                                  fontSize: '0.82rem',
+                                  cursor: syncingPlayPrice ? 'not-allowed' : 'pointer',
+                                  opacity: syncingPlayPrice ? 0.7 : 1
+                                }}
+                              >
+                                {syncingPlayPrice ? 'Syncing to Google Play...' : 'Sync Price to Google Play'}
+                              </button>
+                            </div>
+
+                            {playSyncFeedback && (
+                              <div style={{
+                                marginTop: '10px',
+                                padding: '9px 12px',
+                                borderRadius: '10px',
+                                fontSize: '0.78rem',
+                                fontWeight: 700,
+                                backgroundColor: playSyncFeedback.ok ? '#ECFDF5' : '#FFF5DA',
+                                border: playSyncFeedback.ok ? '1px solid #6EE7B7' : '1px solid #FFB703',
+                                color: playSyncFeedback.ok ? '#065F46' : '#92400E'
+                              }}>
+                                {playSyncFeedback.text}
+                              </div>
+                            )}
+                          </div>
+                        )}
 
                         {/* Sub-Card 2: Hybrid Discount & Manual Price Override */}
                         <div style={{ 

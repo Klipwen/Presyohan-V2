@@ -276,6 +276,9 @@ class CustomerHomeActivity : AppCompatActivity() {
         }
     }
 
+    @Suppress("unused")
+    private val playInAppUpdateHelper = PlayInAppUpdateHelper(this)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_customer_home)

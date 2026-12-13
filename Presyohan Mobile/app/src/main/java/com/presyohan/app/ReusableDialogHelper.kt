@@ -34,11 +34,14 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import java.lang.ref.WeakReference
 
 @Serializable
 data class SukiRelationshipRow(val store_id: String, val status: String = "active")
@@ -454,6 +457,7 @@ object ReusableDialogHelper {
         val isMaintenance = announcement.template_type == "maintenance"
         
         dialog.setCancelable(!isForcedVersion && !isMaintenance && !preventDismiss)
+        dialog.setCanceledOnTouchOutside(!isForcedVersion && !isMaintenance && !preventDismiss)
 
         val tvTitle = dialog.findViewById<TextView>(R.id.tvBroadcastTitle)
         val tvBody = dialog.findViewById<TextView>(R.id.tvBroadcastBody)
@@ -1079,7 +1083,7 @@ object ReusableDialogHelper {
                         bottomMargin = (4 * dp).toInt()
                     }
                     text = "New Version"
-                    setTextColor(Color.parseColor("#1F2937")) // Gray 800
+                    setTextColor(Color.parseColor("#023047"))
                     textSize = 18f
                     setTypeface(null, android.graphics.Typeface.BOLD)
                 }
@@ -1180,9 +1184,21 @@ object ReusableDialogHelper {
 
                 val btnUpdate = makeBtn("Update Now", "#FB8500").apply {
                     setOnClickListener {
-                        val url = announcement.template_data?.get("download_url")?.jsonPrimitive?.content ?: ""
-                        if (url.startsWith("http")) try { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { e.printStackTrace() }
-                        if (!isForcedVersion) { dialog.dismiss(); onClose() }
+                        val rawUrl = announcement.template_data?.get("download_url")?.jsonPrimitive?.contentOrNull?.trim() ?: ""
+                        val targetUrl = if (rawUrl.startsWith("http", ignoreCase = true)) {
+                            rawUrl
+                        } else {
+                            "https://play.google.com/store/apps/details?id=com.presyohan.app"
+                        }
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)))
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                        }
+                        if (!isForcedVersion) {
+                            dialog.dismiss()
+                            onClose()
+                        }
                     }
                 }
                 if (!isForcedVersion) {
@@ -1287,8 +1303,29 @@ object ReusableDialogHelper {
     }
 
     private var isRealtimeSubscribed = false
+    private var activeBroadcastDialogRef: WeakReference<Dialog>? = null
+    private var activeBroadcastActivityRef: WeakReference<android.app.Activity>? = null
+    private var activeBroadcastScope: CoroutineScope? = null
+
+    private fun parseTargetVersionCode(announcement: AnnouncementRow): Int? {
+        val prim = announcement.template_data?.get("version_code")?.jsonPrimitive ?: return null
+        return prim.intOrNull ?: prim.contentOrNull?.trim()?.toIntOrNull()
+    }
+
+    private fun isForcedVersionAnnouncement(announcement: AnnouncementRow): Boolean {
+        return announcement.template_type == "version_check" &&
+            announcement.template_data?.get("is_forced")?.jsonPrimitive?.booleanOrNull == true
+    }
 
     fun checkAndShowBroadcast(activity: android.app.Activity, scope: kotlinx.coroutines.CoroutineScope) {
+        activeBroadcastActivityRef = WeakReference(activity)
+        activeBroadcastScope = scope
+
+        val existingDialog = activeBroadcastDialogRef?.get()
+        if (existingDialog != null && existingDialog.isShowing) {
+            return
+        }
+
         val prefs = activity.getSharedPreferences("presyo_prefs", Context.MODE_PRIVATE)
         val userId = SupabaseProvider.client.auth.currentSessionOrNull()?.user?.id ?: ""
         
@@ -1340,6 +1377,14 @@ object ReusableDialogHelper {
                                     return@filter false // Expired!
                                 }
                             } catch (e: Exception) {}
+                        }
+
+                        // Skip version_check announcements if the user is already on targetVersionCode or newer
+                        if (announcement.template_type == "version_check") {
+                            val targetVersionCode = parseTargetVersionCode(announcement)
+                            if (targetVersionCode != null && BuildConfig.VERSION_CODE >= targetVersionCode) {
+                                return@filter false
+                            }
                         }
 
                         // Context filtering for screen-targeted announcements to avoid bugs
@@ -1404,8 +1449,9 @@ object ReusableDialogHelper {
                             }
                         }
 
+                        val isForcedVersionCheck = isForcedVersionAnnouncement(announcement)
                         val ignoreCooldown = announcement.template_data?.get("ignore_new_user_cooldown")?.jsonPrimitive?.booleanOrNull == true
-                        if (!ignoreCooldown && announcement.template_type != "maintenance") {
+                        if (!ignoreCooldown && !isForcedVersionCheck && announcement.template_type != "maintenance") {
                             if (userId.isNotEmpty()) {
                                 val firstLoginAt = prefs.getLong("first_login_at_$userId", 0L)
                                 if (firstLoginAt > 0 && (System.currentTimeMillis() - firstLoginAt) < 300000) {
@@ -1416,8 +1462,8 @@ object ReusableDialogHelper {
 
                         val isPersistentMaintenance = announcement.template_type == "maintenance" &&
                             announcement.template_data?.get("persist_on_every_open")?.jsonPrimitive?.booleanOrNull == true
-                        if (isPersistentMaintenance) {
-                            true // Always show persistent maintenance — skip seen check
+                        if (isPersistentMaintenance || isForcedVersionCheck) {
+                            true // Always show persistent maintenance & forced version updates until updated
                         } else if (announcement.template_type == "star_ratings" && prefs.getBoolean("has_rated_app_$userId", false)) {
                             val nextSeen = seenIds.toMutableSet()
                             nextSeen.add(announcement.id)
@@ -1429,13 +1475,19 @@ object ReusableDialogHelper {
                     }
 
                     if (filtered.isNotEmpty()) {
-                        val announcementToShow = filtered.maxByOrNull { it.created_at } ?: filtered.first()
+                        val announcementToShow = filtered.firstOrNull { isForcedVersionAnnouncement(it) }
+                            ?: filtered.maxByOrNull { it.created_at }
+                            ?: filtered.first()
                         
                         activity.runOnUiThread {
-                            showBroadcastDialog(activity, announcementToShow, scope) {
+                            if (activity.isFinishing || activity.isDestroyed) return@runOnUiThread
+                            if (activeBroadcastDialogRef?.get()?.isShowing == true) return@runOnUiThread
+                            val shownDialog = showBroadcastDialog(activity, announcementToShow, scope) {
+                                activeBroadcastDialogRef = null
                                 val isPersistentMaintenance = announcementToShow.template_type == "maintenance" &&
                                     announcementToShow.template_data?.get("persist_on_every_open")?.jsonPrimitive?.booleanOrNull == true
-                                if (!isPersistentMaintenance) {
+                                val isForcedVersionCheck = isForcedVersionAnnouncement(announcementToShow)
+                                if (!isPersistentMaintenance && !isForcedVersionCheck) {
                                     val nextSeen = seenIds.toMutableSet()
                                     nextSeen.add(announcementToShow.id)
                                     val guestSeen = guestSeenIds.toMutableSet()
@@ -1451,6 +1503,7 @@ object ReusableDialogHelper {
                                         .apply()
                                 }
                             }
+                            activeBroadcastDialogRef = WeakReference(shownDialog)
                         }
                     }
                 }
@@ -1469,8 +1522,12 @@ object ReusableDialogHelper {
             }
             changeFlow.onEach { action ->
                 if (action is PostgresAction.Insert || action is PostgresAction.Update) {
-                    activity.runOnUiThread {
-                        checkAndShowBroadcast(activity, scope)
+                    val targetAct = activeBroadcastActivityRef?.get() ?: activity
+                    val targetScope = activeBroadcastScope ?: scope
+                    if (!targetAct.isFinishing && !targetAct.isDestroyed) {
+                        targetAct.runOnUiThread {
+                            checkAndShowBroadcast(targetAct, targetScope)
+                        }
                     }
                 }
             }.launchIn(scope)
