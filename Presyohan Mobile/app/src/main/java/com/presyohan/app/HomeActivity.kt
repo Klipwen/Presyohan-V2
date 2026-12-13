@@ -1039,17 +1039,63 @@ class HomeActivity : AppCompatActivity() {
                 startActivity(intent)
             }
 
-            view.findViewById<View>(R.id.btnUpgradeStore)?.setOnClickListener {
+            val btnUpgradeStore = view.findViewById<androidx.appcompat.widget.AppCompatButton>(R.id.btnUpgradeStore)
+            var isUpgradedStore = false
+            lifecycleScope.launch {
+                val modeState = PosRepository.fetchStoreModeState(sId)
+                if (modeState != null && modeState.first && dialog.isShowing) {
+                    isUpgradedStore = true
+                    btnUpgradeStore?.apply {
+                        text = "Switch to POS Mode"
+                        isAllCaps = false
+                        setBackgroundResource(R.drawable.bg_btn_teal_outline)
+                        setTextColor(ContextCompat.getColor(this@HomeActivity, R.color.presyo_teal))
+                    }
+                }
+            }
+
+            btnUpgradeStore?.setOnClickListener {
                 dialog.dismiss()
-                PosUpgradeStoreDialogHelper.openUpgradeStoreFlow(
-                    activity = this@HomeActivity,
-                    scope = lifecycleScope,
-                    storeId = sId,
-                    storeName = sName,
-                    branchName = currentBranchName,
-                    userRole = "owner",
-                    openSlotManagerEvenIfUpgraded = false
-                )
+                if (isUpgradedStore) {
+                    ReusableDialogHelper.showCustomDialog(
+                        context = this@HomeActivity,
+                        title = "Switch to POS Mode",
+                        message = "Switch \"$sName\" back to POS Mode? All managers and sales staff will also return to POS Mode.",
+                        positiveButtonText = "Switch",
+                        positiveAction = {
+                            lifecycleScope.launch {
+                                val res = PosRepository.setStoreActiveMode(sId, "pos")
+                                if (res.isSuccess) {
+                                    PosUpgradeStoreDialogHelper.launchPosHome(
+                                        activity = this@HomeActivity,
+                                        storeId = sId,
+                                        storeName = sName,
+                                        branchName = currentBranchName,
+                                        userRole = userRole ?: "owner"
+                                    )
+                                    finish()
+                                } else {
+                                    Toast.makeText(
+                                        this@HomeActivity,
+                                        UiErrorFormatter.toUserMessage(res.exceptionOrNull(), "Could not switch to POS Mode."),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        negativeButtonText = "Cancel"
+                    )
+                } else {
+                    PosUpgradeStoreDialogHelper.openUpgradeStoreFlow(
+                        activity = this@HomeActivity,
+                        scope = lifecycleScope,
+                        storeId = sId,
+                        storeName = sName,
+                        branchName = currentBranchName,
+                        userRole = "owner",
+                        openSlotManagerEvenIfUpgraded = false
+                    )
+                }
             }
 
             view.findViewById<View>(R.id.btnDone)?.setOnClickListener {
@@ -2059,6 +2105,7 @@ class HomeActivity : AppCompatActivity() {
         SessionManager.markStoreHome(this, currentStoreId, currentStoreName)
         val profileIconContainer = findViewById<View>(R.id.profileIconContainer)
         AvatarStatusHelper.applyCachedStatusBorder(profileIconContainer, this)
+        checkStoreWidePosModeSync()
         reloadProductsFn?.invoke()
         loadNotifBadge()
         checkSubscriptionNotice()
@@ -2068,6 +2115,30 @@ class HomeActivity : AppCompatActivity() {
             } catch (_: Exception) {}
         }
         ReusableDialogHelper.checkAndShowBroadcast(this, lifecycleScope)
+    }
+
+    private fun checkStoreWidePosModeSync() {
+        val sId = currentStoreId ?: return
+        lifecycleScope.launch {
+            val state = PosRepository.fetchStoreModeState(sId) ?: return@launch
+            if (isFinishing || isDestroyed) return@launch
+            val (isUpgraded, activeMode) = state
+            if (isUpgraded && activeMode.equals("pos", ignoreCase = true)) {
+                Toast.makeText(
+                    this@HomeActivity,
+                    "Store switched to POS Mode.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                PosUpgradeStoreDialogHelper.launchPosHome(
+                    activity = this@HomeActivity,
+                    storeId = sId,
+                    storeName = currentStoreName ?: "Store",
+                    branchName = currentBranchName,
+                    userRole = userRole ?: "employee"
+                )
+                finish()
+            }
+        }
     }
 
     override fun onBackPressed() {

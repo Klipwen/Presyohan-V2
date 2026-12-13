@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Read-Only Store Plan Details Dialog for Co-Owners (No Billing / Paywall Controls) -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_pos_card_white"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <!-- Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Store Plan Details"
+            android:textColor="@color/presyo_darkblue"
+            android:textSize="17sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/btnClosePlanDetails"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@drawable/icon_close"
+            app:tint="#94A3B8"
+            android:contentDescription="Close"
+            android:background="?attr/selectableItemBackgroundBorderless" />
+    </LinearLayout>
+
+    <!-- Plan Highlight Banner -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_pos_hero_card"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:layout_marginTop="14dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tvPlanDetailsStoreName"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Store Name"
+                android:textColor="#475569"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:maxLines="1"
+                android:ellipsize="end" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_store_upgraded_pill"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:text="UPGRADED POS"
+                android:textColor="#B45309"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/tvPlanDetailsTierName"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="VIP Plan"
+            android:textColor="@color/presyo_orange"
+            android:textSize="20sp"
+            android:textStyle="bold"
+            android:layout_marginTop="4dp" />
+
+        <TextView
+            android:id="@+id/tvPlanDetailsPaidByBanner"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Plan paid by Store Creator"
+            android:textColor="@color/presyo_teal"
+            android:textSize="12.5sp"
+            android:textStyle="bold"
+            android:layout_marginTop="2dp" />
+    </LinearLayout>
+
+    <!-- Key-Value Read-Only Details -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_pos_product_card"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:layout_marginTop="12dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingVertical="4dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Store Creator / Payer"
+                android:textColor="#64748B"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/tvPlanDetailsCreatorName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Owner"
+                android:textColor="@color/presyo_darkblue"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingVertical="4dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="POS Status"
+                android:textColor="#64748B"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Active"
+                android:textColor="@color/presyo_teal"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingVertical="4dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="POS Allowance"
+                android:textColor="#64748B"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/tvPlanDetailsSlots"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1 POS Store"
+                android:textColor="@color/presyo_darkblue"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal"
+            android:paddingVertical="4dp">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Valid Until"
+                android:textColor="#64748B"
+                android:textSize="12.5sp" />
+
+            <TextView
+                android:id="@+id/tvPlanDetailsValidUntil"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Active"
+                android:textColor="@color/presyo_darkblue"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Billing Ownership Notice -->
+    <TextView
+        android:id="@+id/tvPlanDetailsBillingNotice"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_pos_notice_cream"
+        android:padding="12dp"
+        android:layout_marginTop="12dp"
+        android:text="Only the store creator can upgrade, renew, or manage billing for this store's plan."
+        android:textColor="#475569"
+        android:textSize="11.5sp" />
+
+    <!-- Single Close Action -->
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btnClosePlanDetailsFooter"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:layout_marginTop="16dp"
+        android:background="@drawable/bg_btn_teal_outline"
+        android:stateListAnimator="@null"
+        android:text="Close"
+        android:textAllCaps="false"
+        android:textColor="@color/presyo_teal"
+        android:textSize="13.5sp"
+        android:textStyle="bold" />
+
+</LinearLayout>

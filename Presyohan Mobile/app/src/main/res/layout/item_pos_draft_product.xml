@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Consistent with Standard item_simple_import_row + Optional POS Stock Row -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/cardPosDraftRowRoot"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginHorizontal="12dp"
+    android:layout_marginVertical="6dp"
+    android:background="@drawable/bg_item_orange_stroke"
+    android:elevation="1dp"
+    android:orientation="vertical"
+    android:padding="12dp">
+
+    <!-- Row Header: #Index | Make Public Checkbox + Trash Icon -->
+    <RelativeLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <TextView
+            android:id="@+id/tvRowIndex"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_alignParentStart="true"
+            android:layout_centerVertical="true"
+            android:text="#1"
+            android:textColor="@color/presyo_orange"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <CheckBox
+            android:id="@+id/cbMakePublic"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_centerVertical="true"
+            android:layout_marginEnd="12dp"
+            android:layout_toStartOf="@id/btnDelete"
+            android:button="@null"
+            android:checked="true"
+            android:drawablePadding="6dp"
+            android:drawableStart="@drawable/selector_public_checkbox"
+            android:gravity="center_vertical"
+            android:text="Make Public"
+            android:textColor="#475569"
+            android:textSize="11.5sp" />
+
+        <ImageView
+            android:id="@+id/btnDelete"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:layout_alignParentEnd="true"
+            android:layout_centerVertical="true"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Remove Item"
+            android:src="@drawable/icon_delete"
+            app:tint="@color/presyo_orange" />
+    </RelativeLayout>
+
+    <!-- Row 1: Product Name | Unit | Price (Matching Standard Pill Inputs) -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:orientation="horizontal"
+        android:weightSum="4.0">
+
+        <EditText
+            android:id="@+id/inputProductName"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="2.0"
+            android:background="@drawable/bg_edittext"
+            android:hint="Product Name"
+            android:inputType="textCapSentences"
+            android:paddingHorizontal="10dp"
+            android:singleLine="true"
+            android:textColor="@color/presyo_darkblue"
+            android:textColorHint="@color/edittext_hint"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/inputUnit"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1.0"
+            android:background="@drawable/bg_edittext"
+            android:hint="Unit"
+            android:inputType="text"
+            android:paddingHorizontal="10dp"
+            android:singleLine="true"
+            android:textColor="@color/presyo_darkblue"
+            android:textColorHint="@color/edittext_hint"
+            android:textSize="13sp" />
+
+        <EditText
+            android:id="@+id/inputPrice"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1.0"
+            android:background="@drawable/bg_edittext"
+            android:hint="Price"
+            android:inputType="numberDecimal"
+            android:paddingHorizontal="10dp"
+            android:singleLine="true"
+            android:textColor="@color/presyo_darkblue"
+            android:textColorHint="@color/edittext_hint"
+            android:textSize="13sp" />
+    </LinearLayout>
+
+    <!-- Row 2: Description -->
+    <EditText
+        android:id="@+id/inputDescription"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:layout_marginTop="6dp"
+        android:background="@drawable/bg_edittext"
+        android:hint="Description (optional)"
+        android:inputType="textCapSentences"
+        android:paddingHorizontal="10dp"
+        android:singleLine="true"
+        android:textColor="@color/presyo_darkblue"
+        android:textColorHint="@color/edittext_hint"
+        android:textSize="13sp" />
+
+    <!-- Row 3: Upgraded POS Stock Fields (Shown ONLY when Inventory Management is ON) -->
+    <LinearLayout
+        android:id="@+id/layoutDraftInventoryRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/inputStock"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="6dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_edittext"
+            android:hint="Initial Stock"
+            android:inputType="number"
+            android:paddingHorizontal="10dp"
+            android:singleLine="true"
+            android:textColor="@color/presyo_darkblue"
+            android:textColorHint="@color/edittext_hint"
+            android:textSize="12.5sp" />
+
+        <EditText
+            android:id="@+id/inputLowAlert"
+            android:layout_width="0dp"
+            android:layout_height="38dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_edittext"
+            android:hint="Low Alert At"
+            android:inputType="number"
+            android:paddingHorizontal="10dp"
+            android:singleLine="true"
+            android:textColor="@color/presyo_darkblue"
+            android:textColorHint="@color/edittext_hint"
+            android:textSize="12.5sp" />
+    </LinearLayout>
+
+    <!-- Inline Validation Hint -->
+    <TextView
+        android:id="@+id/tvErrorText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:textColor="@color/presyo_orange"
+        android:textSize="11sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+</LinearLayout>

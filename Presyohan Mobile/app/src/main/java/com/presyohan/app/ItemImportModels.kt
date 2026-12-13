@@ -111,7 +111,9 @@ data class DraftItem(
     val validationStatus: ValidationStatus = ValidationStatus.INVALID,
     val validationErrors: List<ValidationError> = emptyList(),
     val duplicateKey: String = ImportDraftKeys.productKey(productName, description, unit),
-    val isPublic: Boolean = true
+    val isPublic: Boolean = true,
+    val stockQuantity: Int? = null,
+    val lowStockThreshold: Int? = null
 )
 
 object ImportDraftKeys {

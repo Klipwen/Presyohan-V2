@@ -18,9 +18,13 @@ import java.util.Locale
 
 class PosItemsAdapter(
     private var items: List<PosProductItem>,
+    private var canManageItems: Boolean = true,
+    private var inventoryEnabled: Boolean = false,
     private val getCartQuantity: (String) -> Int = { 0 },
     private val onAddToCartClick: (PosProductItem) -> Unit,
     private val onRemoveFromCartClick: (PosProductItem) -> Unit = {},
+    private val onEditQuantityClick: (PosProductItem, Int) -> Unit = { _, _ -> },
+    private val onEditItemClick: (PosProductItem) -> Unit = {},
     private val onRestockClick: (PosProductItem) -> Unit
 ) : RecyclerView.Adapter<PosItemsAdapter.ProductViewHolder>() {
 
@@ -31,6 +35,7 @@ class PosItemsAdapter(
         val tvStockCount: TextView = view.findViewById(R.id.tvStockCount)
         val tvLowStockBadge: TextView = view.findViewById(R.id.tvLowStockBadge)
         val pbStockLevel: ProgressBar = view.findViewById(R.id.pbStockLevel)
+        val btnQuickEdit: TextView = view.findViewById(R.id.btnQuickEdit)
         val btnQuickRestock: TextView = view.findViewById(R.id.btnQuickRestock)
         val layoutStockHeader: View = view.findViewById(R.id.layoutStockHeader)
         val btnAddToCart: LinearLayout = view.findViewById(R.id.btnAddToCart)
@@ -74,9 +79,6 @@ class PosItemsAdapter(
             holder.tvProductPriceUnit.text = pricePart
         }
 
-        val stockNoun = if (item.stockCurrent == 1) "stock" else "stocks"
-        holder.tvStockCount.text = String.format(Locale.US, "%,d %s", item.stockCurrent, stockNoun)
-
         val inCartQty = getCartQuantity(item.id)
         if (inCartQty > 0) {
             holder.btnAddToCart.visibility = View.GONE
@@ -86,6 +88,41 @@ class PosItemsAdapter(
             holder.btnAddToCart.visibility = View.VISIBLE
             holder.layoutCartStepper.visibility = View.GONE
         }
+
+        holder.btnAddToCart.setOnClickListener { onAddToCartClick(item) }
+        holder.btnCartPlus.setOnClickListener { onAddToCartClick(item) }
+        holder.btnCartMinus.setOnClickListener { onRemoveFromCartClick(item) }
+        holder.tvCartQty.setOnClickListener { onEditQuantityClick(item, inCartQty) }
+
+        if (!inventoryEnabled) {
+            // Inventory Management is OFF: hide all stock counts, badges, progress bars, and Restock actions
+            holder.tvStockCount.visibility = View.GONE
+            holder.tvLowStockBadge.visibility = View.GONE
+            holder.pbStockLevel.visibility = View.GONE
+            holder.btnQuickRestock.visibility = View.GONE
+            holder.btnQuickRestock.setOnClickListener(null)
+            holder.layoutStockHeader.isClickable = false
+            holder.layoutStockHeader.setOnClickListener(null)
+
+            if (canManageItems) {
+                holder.layoutStockHeader.visibility = View.VISIBLE
+                holder.btnQuickEdit.visibility = View.VISIBLE
+                holder.btnQuickEdit.setOnClickListener { onEditItemClick(item) }
+            } else {
+                holder.layoutStockHeader.visibility = View.GONE
+                holder.btnQuickEdit.visibility = View.GONE
+                holder.btnQuickEdit.setOnClickListener(null)
+            }
+            return
+        }
+
+        // Inventory Management is ON: show stock counts, status badges, proximity bar, and Restock
+        holder.layoutStockHeader.visibility = View.VISIBLE
+        holder.tvStockCount.visibility = View.VISIBLE
+        holder.pbStockLevel.visibility = View.VISIBLE
+
+        val stockNoun = if (item.stockCurrent == 1) "stock" else "stocks"
+        holder.tvStockCount.text = String.format(Locale.US, "%,d %s", item.stockCurrent, stockNoun)
 
         // Strict Presyohan theme stock status & proximity bar (zero harsh red)
         val progressDrawableRes: Int
@@ -129,14 +166,38 @@ class PosItemsAdapter(
         holder.pbStockLevel.progress = 0
         holder.pbStockLevel.progress = targetPercent
 
-        holder.btnAddToCart.setOnClickListener { onAddToCartClick(item) }
-        holder.btnCartPlus.setOnClickListener { onAddToCartClick(item) }
-        holder.btnCartMinus.setOnClickListener { onRemoveFromCartClick(item) }
-        holder.btnQuickRestock.setOnClickListener { onRestockClick(item) }
-        holder.layoutStockHeader.setOnClickListener { onRestockClick(item) }
+        if (canManageItems) {
+            holder.btnQuickEdit.visibility = View.VISIBLE
+            holder.btnQuickRestock.visibility = View.VISIBLE
+            holder.btnQuickEdit.setOnClickListener { onEditItemClick(item) }
+            holder.btnQuickRestock.setOnClickListener { onRestockClick(item) }
+            holder.layoutStockHeader.isClickable = true
+            holder.layoutStockHeader.setOnClickListener { onRestockClick(item) }
+        } else {
+            holder.btnQuickEdit.visibility = View.GONE
+            holder.btnQuickRestock.visibility = View.GONE
+            holder.btnQuickEdit.setOnClickListener(null)
+            holder.btnQuickRestock.setOnClickListener(null)
+            holder.layoutStockHeader.isClickable = false
+            holder.layoutStockHeader.setOnClickListener(null)
+        }
     }
 
     override fun getItemCount(): Int = items.size
+
+    fun setCanManageItems(allowed: Boolean) {
+        if (canManageItems != allowed) {
+            canManageItems = allowed
+            notifyDataSetChanged()
+        }
+    }
+
+    fun setInventoryEnabled(enabled: Boolean) {
+        if (inventoryEnabled != enabled) {
+            inventoryEnabled = enabled
+            notifyDataSetChanged()
+        }
+    }
 
     fun updateData(newItems: List<PosProductItem>) {
         items = newItems

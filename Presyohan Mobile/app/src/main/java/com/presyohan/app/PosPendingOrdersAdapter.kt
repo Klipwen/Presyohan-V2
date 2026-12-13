@@ -9,6 +9,7 @@ import androidx.recyclerview.widget.RecyclerView
 
 class PosPendingOrdersAdapter(
     private var items: List<PosOrderRecord>,
+    private var canDeleteOrder: (PosOrderRecord) -> Boolean = { true },
     private val onCheckoutClick: (PosOrderRecord) -> Unit,
     private val onDeleteClick: (PosOrderRecord) -> Unit
 ) : RecyclerView.Adapter<PosPendingOrdersAdapter.PendingViewHolder>() {
@@ -33,16 +34,21 @@ class PosPendingOrdersAdapter(
         val order = items[position]
         holder.tvOrderNumber.text = order.orderNumber
         holder.tvOrderTime.text = PosRepository.formatTimestampShort(order.createdAt)
-        holder.tvCustomerLabel.text = if (!order.customerName.isNullOrBlank()) {
-            "Customer: ${order.customerName}"
-        } else {
-            "Total amount"
+        holder.tvCustomerLabel.text = when {
+            !order.customerName.isNullOrBlank() -> "Customer: ${order.customerName}"
+            order.cashierName.isNotBlank() -> "Held by: ${order.cashierName}"
+            else -> "Total amount"
         }
         holder.tvOrderTotal.text = PosRepository.formatPeso(order.totalAmount)
         holder.tvItemsSummary.text = PosRepository.buildItemsSummary(order.items)
 
         holder.btnCheckout.setOnClickListener { onCheckoutClick(order) }
-        holder.btnDelete.setOnClickListener { onDeleteClick(order) }
+
+        val allowDelete = canDeleteOrder(order)
+        holder.btnDelete.visibility = if (allowDelete) View.VISIBLE else View.GONE
+        holder.btnDelete.setOnClickListener {
+            if (allowDelete) onDeleteClick(order)
+        }
     }
 
     override fun getItemCount(): Int = items.size

@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_pos_card_white"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Default Low Stock Alert"
+            android:textColor="@color/presyo_darkblue"
+            android:textSize="16.5sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/btnCloseDefaultLowStock"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@drawable/icon_close"
+            app:tint="#94A3B8"
+            android:contentDescription="Close"
+            android:background="?attr/selectableItemBackgroundBorderless" />
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="New items added to this store will use this low stock alert count by default."
+        android:textColor="#64748B"
+        android:textSize="12sp"
+        android:layout_marginTop="8dp" />
+
+    <EditText
+        android:id="@+id/etDefaultLowStockNumber"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:background="@drawable/bg_pos_hero_card"
+        android:gravity="center"
+        android:inputType="number"
+        android:maxLength="4"
+        android:text="10"
+        android:textColor="@color/presyo_darkblue"
+        android:textSize="20sp"
+        android:textStyle="bold"
+        android:layout_marginTop="12dp" />
+
+    <CheckBox
+        android:id="@+id/cbApplyLowStockToAll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:button="@null"
+        android:drawableStart="@drawable/selector_public_checkbox"
+        android:drawablePadding="10dp"
+        android:text="Also update all existing items in this store"
+        android:textColor="@color/presyo_darkblue"
+        android:textSize="12.5sp"
+        android:gravity="center_vertical" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="16dp">
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnCancelDefaultLowStock"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_pos_btn_delete"
+            android:stateListAnimator="@null"
+            android:text="Cancel"
+            android:textAllCaps="false"
+            android:textColor="@color/presyo_teal"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:layout_marginEnd="6dp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnSaveDefaultLowStock"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1.5"
+            android:background="@drawable/button_round"
+            android:backgroundTint="@color/presyo_orange"
+            android:stateListAnimator="@null"
+            android:text="Save Setting"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:layout_marginStart="6dp" />
+    </LinearLayout>
+
+</LinearLayout>
+

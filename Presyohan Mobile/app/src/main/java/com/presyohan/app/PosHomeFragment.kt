@@ -24,6 +24,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import coil.load
+import coil.transform.CircleCropTransformation
+import io.github.jan.supabase.auth.auth
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -34,9 +37,12 @@ class PosHomeFragment : Fragment() {
     private var storeId: String = ""
     private var storeName: String = "Store"
     private var branchName: String? = null
+    private var resolvedUserRole: String = "employee"
+    private var currentUserId: String = ""
 
     private lateinit var swipeRefresh: SwipeRefreshLayout
     private lateinit var layoutHomeRootContainer: ViewGroup
+    private lateinit var tvHomeRolePill: TextView
     private lateinit var cardOfflineSyncBanner: View
     private lateinit var tvOfflineSyncBannerText: TextView
     private lateinit var btnSyncOfflineNow: TextView
@@ -50,14 +56,15 @@ class PosHomeFragment : Fragment() {
 
     private lateinit var tvPosStoreNameBranch: TextView
     private lateinit var tvTodaySalesAmount: TextView
+    private lateinit var tvSalesLabel: TextView
     private lateinit var tvSalesSubtitle: TextView
     private lateinit var tvSalesMixSummary: TextView
     private lateinit var layoutNetProfitRow: View
     private lateinit var tvTodayNetProfit: TextView
     private lateinit var tvHeroExpensesToday: TextView
 
-    private lateinit var posSalesAreaChart: PosSalesAreaChartView
-    private lateinit var tvHourlyPeakLabel: TextView
+    private lateinit var posSalesBarChart: PosSalesBarChartView
+    private lateinit var tvHomeSelectedBarSummary: TextView
 
     private lateinit var cardActiveBasket: View
     private lateinit var tvActiveBasketTitle: TextView
@@ -67,6 +74,10 @@ class PosHomeFragment : Fragment() {
 
     private lateinit var tvStoreProductsBrief: TextView
     private lateinit var tvHomeLowStockPill: TextView
+
+    private lateinit var cardMemberSales: View
+    private lateinit var tvMemberSalesCountBadge: TextView
+    private lateinit var llMemberSalesContainer: LinearLayout
 
     private lateinit var tvPendingOrdersHeader: TextView
     private lateinit var rvPendingOrders: RecyclerView
@@ -127,8 +138,12 @@ class PosHomeFragment : Fragment() {
     }
 
     private fun initViews(view: View) {
+        currentUserId = SupabaseProvider.client.auth.currentUserOrNull()?.id.orEmpty()
+        resolvedUserRole = (activity as? PosHomeActivity)?.userRole ?: "employee"
+
         swipeRefresh = view.findViewById(R.id.swipeRefreshPosHome)
         layoutHomeRootContainer = view.findViewById(R.id.layoutHomeRootContainer)
+        tvHomeRolePill = view.findViewById(R.id.tvHomeRolePill)
         cardOfflineSyncBanner = view.findViewById(R.id.cardOfflineSyncBanner)
         tvOfflineSyncBannerText = view.findViewById(R.id.tvOfflineSyncBannerText)
         btnSyncOfflineNow = view.findViewById(R.id.btnSyncOfflineNow)
@@ -141,14 +156,18 @@ class PosHomeFragment : Fragment() {
 
         tvPosStoreNameBranch = view.findViewById(R.id.tvPosStoreNameBranch)
         tvTodaySalesAmount = view.findViewById(R.id.tvTodaySalesAmount)
+        tvSalesLabel = view.findViewById(R.id.tvSalesLabel)
         tvSalesSubtitle = view.findViewById(R.id.tvSalesSubtitle)
         tvSalesMixSummary = view.findViewById(R.id.tvSalesMixSummary)
         layoutNetProfitRow = view.findViewById(R.id.layoutNetProfitRow)
         tvTodayNetProfit = view.findViewById(R.id.tvTodayNetProfit)
         tvHeroExpensesToday = view.findViewById(R.id.tvHeroExpensesToday)
 
-        posSalesAreaChart = view.findViewById(R.id.posSalesAreaChart)
-        tvHourlyPeakLabel = view.findViewById(R.id.tvHourlyPeakLabel)
+        posSalesBarChart = view.findViewById(R.id.posSalesBarChart)
+        tvHomeSelectedBarSummary = view.findViewById(R.id.tvHomeSelectedBarSummary)
+        posSalesBarChart.onBucketSelected = { bucket ->
+            tvHomeSelectedBarSummary.text = posSalesBarChart.formatBucketSummary(bucket)
+        }
 
         cardActiveBasket = view.findViewById(R.id.cardActiveBasket)
         tvActiveBasketTitle = view.findViewById(R.id.tvActiveBasketTitle)
@@ -159,12 +178,19 @@ class PosHomeFragment : Fragment() {
         tvStoreProductsBrief = view.findViewById(R.id.tvStoreProductsBrief)
         tvHomeLowStockPill = view.findViewById(R.id.tvHomeLowStockPill)
 
+        cardMemberSales = view.findViewById(R.id.cardMemberSales)
+        tvMemberSalesCountBadge = view.findViewById(R.id.tvMemberSalesCountBadge)
+        llMemberSalesContainer = view.findViewById(R.id.llMemberSalesContainer)
+
         tvPendingOrdersHeader = view.findViewById(R.id.tvPendingOrdersHeader)
         rvPendingOrders = view.findViewById(R.id.rvPendingOrders)
         layoutPendingEmpty = view.findViewById(R.id.layoutPendingEmpty)
 
         cardTopProducts = view.findViewById(R.id.cardTopProducts)
         llTopProductsContainer = view.findViewById(R.id.llTopProductsContainer)
+
+        tvHomeRolePill.text = PosRepository.formatRoleDisplay(resolvedUserRole)
+        tvSalesLabel.text = if (resolvedUserRole == "owner") "Store Sales Today" else "Your Sales Today"
 
         val branchLabel = if (!branchName.isNullOrBlank()) branchName else "Main Branch"
         val fullStoreHeader = "$storeName | $branchLabel"
@@ -199,10 +225,6 @@ class PosHomeFragment : Fragment() {
             (activity as? PosHomeActivity)?.navigateBackToStores()
         }
 
-        view.findViewById<View>(R.id.btnTempStandardHome).setOnClickListener {
-            (activity as? PosHomeActivity)?.openStandardHomeView()
-        }
-
         view.findViewById<View>(R.id.btnNewOrder).setOnClickListener {
             val activeLines = PosCartManager.getLines(requireContext(), storeId)
             if (activeLines.isNotEmpty()) {
@@ -228,6 +250,11 @@ class PosHomeFragment : Fragment() {
         rvPendingOrders.layoutManager = LinearLayoutManager(requireContext())
         pendingAdapter = PosPendingOrdersAdapter(
             items = emptyList(),
+            canDeleteOrder = { order ->
+                resolvedUserRole == "owner" ||
+                    resolvedUserRole == "manager" ||
+                    (currentUserId.isNotBlank() && order.cashierUserId == currentUserId)
+            },
             onCheckoutClick = { pendingOrder ->
                 val lines = pendingOrder.items.map {
                     PosCartLine(
@@ -249,6 +276,7 @@ class PosHomeFragment : Fragment() {
                     pendingOrderNumber = pendingOrder.orderNumber,
                     prefillCustomerName = pendingOrder.customerName,
                     clearCartOnComplete = false,
+                    inventoryEnabled = (activity as? PosHomeActivity)?.isInventoryTrackingEnabled ?: false,
                     onOrderCompleted = {
                         refreshDashboard()
                     }
@@ -275,7 +303,12 @@ class PosHomeFragment : Fragment() {
             swipeRefresh.isRefreshing = false
 
             summaryRes.getOrNull()?.let { summary ->
+                if (summary.activeStoreMode.equals("standard", ignoreCase = true)) {
+                    (activity as? PosHomeActivity)?.openStandardHomeView()
+                    return@launch
+                }
                 (activity as? PosHomeActivity)?.updateResolvedRole(summary.userRole)
+                (activity as? PosHomeActivity)?.updateInventoryTrackingEnabled(summary.inventoryTrackingEnabled)
                 bindSummary(summary)
             }
 
@@ -290,6 +323,11 @@ class PosHomeFragment : Fragment() {
     }
 
     private fun bindSummary(summary: PosDashboardSummary) {
+        val isOwner = summary.userRole.equals("owner", ignoreCase = true)
+        resolvedUserRole = summary.userRole.lowercase(Locale.US).trim()
+        tvHomeRolePill.text = PosRepository.formatRoleDisplay(resolvedUserRole)
+        tvSalesLabel.text = if (isOwner) "Store Sales Today" else "Your Sales Today"
+
         val offlineOrders = PosOfflineQueue.getForStore(requireContext(), storeId)
         val offlineTodayTotal = offlineOrders
             .filter { PosRepository.isSameLocalDay(it.createdAtIso) }
@@ -312,8 +350,8 @@ class PosHomeFragment : Fragment() {
                 "GCash: ${PosRepository.formatPeso(summary.todayGcashSales)}  |  " +
                 "Utang: ${PosRepository.formatPeso(summary.todayUtangSales)}"
 
-        // Role-based financial visibility (strictly Owner & Manager)
-        if (summary.canViewFinancials && summary.todayNetProfit != null) {
+        // Store Net Profit & Expenses Today: strictly OWNER ONLY (hidden from Manager & Sales Staff)
+        if (isOwner && summary.canViewFinancials && summary.todayNetProfit != null) {
             layoutNetProfitRow.visibility = View.VISIBLE
             val netWithOffline = summary.todayNetProfit + offlineTodayTotal
             tvTodayNetProfit.text = PosRepository.formatPeso(netWithOffline)
@@ -328,25 +366,38 @@ class PosHomeFragment : Fragment() {
             layoutNetProfitRow.visibility = View.GONE
         }
 
-        // Inventory brief & low-stock badge
+        // Inventory brief & low-stock badge (Clean product count only when Inventory is OFF)
+        val invOn = summary.inventoryTrackingEnabled
         tvStoreProductsBrief.text = if (summary.totalProductCount > 0) {
-            String.format(
-                Locale.US,
-                "%d products  |  %,d stocks",
-                summary.totalProductCount,
-                summary.totalStockUnits
-            )
+            if (invOn) {
+                String.format(
+                    Locale.US,
+                    "%d products  |  %,d stocks",
+                    summary.totalProductCount,
+                    summary.totalStockUnits
+                )
+            } else {
+                val prodWord = if (summary.totalProductCount == 1) "product" else "products"
+                "${summary.totalProductCount} $prodWord"
+            }
         } else {
             "View products"
         }
-        if (summary.lowStockCount > 0) {
+        if (invOn && summary.lowStockCount > 0) {
             tvHomeLowStockPill.visibility = View.VISIBLE
             tvHomeLowStockPill.text = "${summary.lowStockCount} Low"
         } else {
             tvHomeLowStockPill.visibility = View.GONE
         }
 
-        renderHourlyVelocity(summary.hourlySales)
+        val buckets = if (summary.threeHourSales.size == 8) {
+            summary.threeHourSales
+        } else {
+            PosRepository.buildThreeHourBucketsFromHourly(summary.hourlySales)
+        }
+        posSalesBarChart.setBuckets(buckets, autoSelectPeak = true)
+
+        renderMemberSales(summary.memberSales, isOwner)
         renderTopProducts(summary.topProducts)
     }
 
@@ -367,13 +418,83 @@ class PosHomeFragment : Fragment() {
         }
     }
 
-    private fun renderHourlyVelocity(buckets: List<PosHourlySaleBucket>) {
-        posSalesAreaChart.setHourlyData(buckets)
-        val peak = buckets.maxByOrNull { it.amount }
-        tvHourlyPeakLabel.text = if (peak != null && peak.amount > 0) {
-            "Peak ${formatHourShort(peak.hour)}: ${PosRepository.formatPeso(peak.amount)}"
-        } else {
-            ""
+    private fun renderMemberSales(memberSales: List<PosMemberSaleStat>, isOwner: Boolean) {
+        llMemberSalesContainer.removeAllViews()
+        if (!isOwner || memberSales.isEmpty()) {
+            cardMemberSales.visibility = View.GONE
+            return
+        }
+        cardMemberSales.visibility = View.VISIBLE
+        tvMemberSalesCountBadge.text = "${memberSales.size} ${if (memberSales.size == 1) "member" else "members"}"
+        val dp = resources.displayMetrics.density
+
+        memberSales.forEachIndexed { idx, stat ->
+            val row = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (7 * dp).toInt(), 0, (7 * dp).toInt())
+            }
+
+            val avatarSize = (34 * dp).toInt()
+            val ivAvatar = ImageView(requireContext()).apply {
+                layoutParams = LinearLayout.LayoutParams(avatarSize, avatarSize).apply {
+                    marginEnd = (10 * dp).toInt()
+                }
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundResource(R.drawable.bg_pos_avatar_circle)
+                val photoUrl = stat.avatarUrl?.takeIf { it.isNotBlank() }
+                load(photoUrl ?: R.drawable.avatar_default) {
+                    placeholder(R.drawable.avatar_default)
+                    error(R.drawable.avatar_default)
+                    fallback(R.drawable.avatar_default)
+                    transformations(CircleCropTransformation())
+                }
+            }
+
+            val leftCol = LinearLayout(requireContext()).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+
+            val tvName = TextView(requireContext()).apply {
+                text = stat.name
+                setTextColor(Color.parseColor("#023047"))
+                textSize = 13.5f
+                setTypeface(null, Typeface.BOLD)
+                maxLines = 1
+            }
+
+            val orderWord = if (stat.orderCount == 1) "order" else "orders"
+            val tvMeta = TextView(requireContext()).apply {
+                text = "${PosRepository.formatRoleDisplay(stat.role)}  |  ${stat.orderCount} $orderWord"
+                setTextColor(Color.parseColor("#64748B"))
+                textSize = 11.5f
+            }
+            leftCol.addView(tvName)
+            leftCol.addView(tvMeta)
+
+            val tvAmount = TextView(requireContext()).apply {
+                text = PosRepository.formatPeso(stat.totalSales)
+                setTextColor(ContextCompat.getColor(requireContext(), R.color.presyo_orange))
+                textSize = 14f
+                setTypeface(null, Typeface.BOLD)
+            }
+
+            row.addView(ivAvatar)
+            row.addView(leftCol)
+            row.addView(tvAmount)
+            llMemberSalesContainer.addView(row)
+
+            if (idx < memberSales.lastIndex) {
+                val divider = View(requireContext()).apply {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        (1 * dp).toInt()
+                    )
+                    setBackgroundColor(Color.parseColor("#F1F5F9"))
+                }
+                llMemberSalesContainer.addView(divider)
+            }
         }
     }
 
@@ -405,7 +526,7 @@ class PosHomeFragment : Fragment() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 val unitPart = if (item.unit.isNotBlank()) " (${item.unit})" else ""
                 text = "${item.productName}$unitPart"
-                setTextColor(Color.parseColor("#0F172A"))
+                setTextColor(Color.parseColor("#023047"))
                 textSize = 13f
                 maxLines = 1
             }
@@ -421,15 +542,6 @@ class PosHomeFragment : Fragment() {
             row.addView(tvName)
             row.addView(tvStats)
             llTopProductsContainer.addView(row)
-        }
-    }
-
-    private fun formatHourShort(hour24: Int): String {
-        return when {
-            hour24 == 0 -> "12 AM"
-            hour24 < 12 -> "$hour24 AM"
-            hour24 == 12 -> "12 PM"
-            else -> "${hour24 - 12} PM"
         }
     }
 
@@ -521,6 +633,7 @@ class PosHomeFragment : Fragment() {
             branchName = branchName,
             initialItems = lines,
             clearCartOnComplete = true,
+            inventoryEnabled = (activity as? PosHomeActivity)?.isInventoryTrackingEnabled ?: false,
             onOrderCompleted = {
                 refreshDashboard()
             }

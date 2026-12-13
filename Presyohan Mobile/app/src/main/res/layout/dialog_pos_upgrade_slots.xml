@@ -27,7 +27,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Upgrade Store to POS"
-                android:textColor="#023047"
+                android:textColor="@color/presyo_darkblue"
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
@@ -41,8 +41,9 @@
                 android:background="?attr/selectableItemBackgroundBorderless" />
         </LinearLayout>
 
-        <!-- Plan & Slot Summary Banner -->
+        <!-- Plan & Slot Summary Banner (Step 1 / Full / Free-Pro) -->
         <LinearLayout
+            android:id="@+id/layoutUpgradeBanner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_pos_hero_card"
@@ -75,12 +76,12 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Unlock Counter Checkout, Live Inventory, Lista Utang, Expenses, and Sales Reports."
-                android:textColor="#64748B"
+                android:textColor="#475569"
                 android:textSize="12sp"
                 android:layout_marginTop="4dp" />
         </LinearLayout>
 
-        <!-- Recommended Step-Up Plan Card (Shown for Free/Pro -> VIP, VIP Single -> VIP Multi, VIP Multi -> VIP Chain) -->
+        <!-- Recommended Step-Up VIP Plan Cards -->
         <LinearLayout
             android:id="@+id/sectionVipPlansPreview"
             android:layout_width="match_parent"
@@ -94,7 +95,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="Recommended Upgrade"
-                android:textColor="#023047"
+                android:textColor="@color/presyo_darkblue"
                 android:textSize="13sp"
                 android:textStyle="bold"
                 android:layout_marginBottom="8dp" />
@@ -106,7 +107,7 @@
                 android:orientation="vertical" />
         </LinearLayout>
 
-        <!-- Dynamic Store Slot Picker (Shown for VIP owners to activate or swap stores) -->
+        <!-- Step 1: Store Picker / Read-Only Active Slots Section -->
         <LinearLayout
             android:id="@+id/sectionPosStoreSlots"
             android:layout_width="match_parent"
@@ -118,11 +119,20 @@
                 android:id="@+id/tvPosSlotsSectionHeading"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="Select Stores for POS Mode"
-                android:textColor="#023047"
-                android:textSize="13sp"
-                android:textStyle="bold"
-                android:layout_marginBottom="8dp" />
+                android:text="Choose Store to Upgrade"
+                android:textColor="@color/presyo_darkblue"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvPosSlotsSubPrompt"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Want to upgrade a different store instead? Tap any Standard store below."
+                android:textColor="#64748B"
+                android:textSize="11.5sp"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="10dp" />
 
             <LinearLayout
                 android:id="@+id/llPosSlotStoreRows"
@@ -130,7 +140,6 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical" />
 
-            <!-- Optional inline step-up link when owner is on VIP Single or VIP Multi -->
             <TextView
                 android:id="@+id/tvInlineUpgradePlanLink"
                 android:layout_width="match_parent"
@@ -140,11 +149,139 @@
                 android:textSize="12sp"
                 android:textStyle="bold"
                 android:gravity="center"
-                android:paddingVertical="6dp"
+                android:paddingVertical="8dp"
                 android:clickable="true"
                 android:focusable="true"
                 android:background="?attr/selectableItemBackground"
                 android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Step 2: Final Confirmation & Permanent Lock Review -->
+        <LinearLayout
+            android:id="@+id/sectionPosConfirmStep"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:layout_marginTop="12dp"
+            android:visibility="gone">
+
+            <!-- Selected Store Summary Card -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pos_product_card"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:padding="14dp">
+
+                <FrameLayout
+                    android:layout_width="46dp"
+                    android:layout_height="46dp"
+                    android:background="@drawable/bg_store_icon_owner"
+                    android:padding="8dp">
+
+                    <ImageView
+                        android:id="@+id/ivConfirmStoreIcon"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:src="@drawable/icon_store"
+                        android:contentDescription="Store Icon" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical"
+                    android:layout_marginStart="12dp">
+
+                    <TextView
+                        android:id="@+id/tvConfirmStoreName"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Store Name"
+                        android:textColor="@color/presyo_darkblue"
+                        android:textSize="15sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvConfirmStoreBranchType"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Main Branch  |  General Store"
+                        android:textColor="#64748B"
+                        android:textSize="12sp"
+                        android:layout_marginTop="2dp" />
+
+                    <TextView
+                        android:id="@+id/tvConfirmSlotAssignment"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="1 POS Slot Will Be Assigned"
+                        android:textColor="@color/presyo_teal"
+                        android:textSize="11.5sp"
+                        android:textStyle="bold"
+                        android:layout_marginTop="4dp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Warm Cream Lock Notice Card (NO red) -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_pos_notice_cream"
+                android:orientation="vertical"
+                android:padding="14dp"
+                android:layout_marginTop="12dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Locked to This Store"
+                    android:textColor="@color/presyo_darkblue"
+                    android:textSize="13.5sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvConfirmLockBullet1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="- POS mode will stay locked to this store."
+                    android:textColor="#334155"
+                    android:textSize="12sp"
+                    android:layout_marginTop="6dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="- This upgrade cannot be undone or moved to another store later."
+                    android:textColor="#334155"
+                    android:textSize="12sp"
+                    android:layout_marginTop="4dp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="- To use POS on more branches, upgrade to VIP Multi or VIP Chain."
+                    android:textColor="#334155"
+                    android:textSize="12sp"
+                    android:layout_marginTop="4dp" />
+            </LinearLayout>
+
+            <!-- Mandatory Confirmation Checkbox -->
+            <CheckBox
+                android:id="@+id/cbConfirmPosLock"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:button="@null"
+                android:drawableStart="@drawable/selector_public_checkbox"
+                android:drawablePadding="10dp"
+                android:text="I confirm this is the store I want to upgrade."
+                android:textColor="@color/presyo_darkblue"
+                android:textSize="12.5sp"
+                android:textStyle="bold"
+                android:gravity="center_vertical" />
         </LinearLayout>
 
         <!-- Action Buttons -->
@@ -152,7 +289,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:layout_marginTop="14dp">
+            android:layout_marginTop="16dp">
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnUpgradeSecondary"
@@ -161,7 +298,7 @@
                 android:layout_weight="1"
                 android:background="@drawable/bg_pos_btn_delete"
                 android:stateListAnimator="@null"
-                android:text="Close"
+                android:text="Cancel"
                 android:textAllCaps="false"
                 android:textColor="@color/presyo_teal"
                 android:textSize="13sp"
@@ -176,7 +313,7 @@
                 android:background="@drawable/button_round"
                 android:backgroundTint="@color/presyo_orange"
                 android:stateListAnimator="@null"
-                android:text="Upgrade Now"
+                android:text="Continue"
                 android:textAllCaps="false"
                 android:textColor="@android:color/white"
                 android:textSize="13sp"

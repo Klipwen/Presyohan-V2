@@ -192,8 +192,8 @@ object AddEditItemDialogHelper {
     }
 
     /**
-     * VIP POS Add Item dialog (consistent with VIP POS styling + Stock & Low Alert fields).
-     * Shares all category, duplicate-detection, quota, and product-creation logic with Standard Home.
+     * VIP POS Add / Edit Item dialog (consistent with VIP POS styling + Stock & Low Alert fields).
+     * Reuses dialog_pos_add_item.xml for both adding and editing, plus Owner-only Delete.
      */
     fun showPosAddItemDialog(
         activity: AppCompatActivity,
@@ -201,6 +201,32 @@ object AddEditItemDialogHelper {
         storeName: String,
         branchName: String? = null,
         defaultCategory: String? = null,
+        defaultLowStockThreshold: Int = 10,
+        onComplete: (() -> Unit)? = null
+    ) {
+        showPosAddOrEditItemDialog(
+            activity = activity,
+            storeId = storeId,
+            storeName = storeName,
+            branchName = branchName,
+            defaultCategory = defaultCategory,
+            existingItem = null,
+            defaultLowStockThreshold = defaultLowStockThreshold,
+            canDelete = false,
+            onComplete = onComplete
+        )
+    }
+
+    fun showPosAddOrEditItemDialog(
+        activity: AppCompatActivity,
+        storeId: String,
+        storeName: String,
+        branchName: String? = null,
+        defaultCategory: String? = null,
+        existingItem: PosProductItem? = null,
+        defaultLowStockThreshold: Int = 10,
+        canDelete: Boolean = false,
+        inventoryEnabled: Boolean = true,
         onComplete: (() -> Unit)? = null
     ) {
         val dialog = Dialog(activity)
@@ -215,20 +241,29 @@ object AddEditItemDialogHelper {
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         )
 
+        val tvTitle = view.findViewById<TextView>(R.id.tvPosAddItemTitle)
         val btnClose = view.findViewById<ImageView>(R.id.btnClosePosAddItem)
         val tvStoreName = view.findViewById<TextView>(R.id.tvPosAddStoreName)
         val tvStoreBranch = view.findViewById<TextView>(R.id.tvPosAddStoreBranch)
+        val btnAddMultiple = view.findViewById<AppCompatButton>(R.id.btnPosAddMultiple)
         val etName = view.findViewById<EditText>(R.id.etPosItemName)
         val etDescription = view.findViewById<EditText>(R.id.etPosItemDescription)
         val layoutCategoryPicker = view.findViewById<View>(R.id.layoutPosCategoryPicker)
         val spinnerCategory = view.findViewById<AutoCompleteTextView>(R.id.spinnerPosItemCategory)
         val etPrice = view.findViewById<EditText>(R.id.etPosItemPrice)
         val etUnit = view.findViewById<EditText>(R.id.etPosItemUnit)
+        val sectionInventory = view.findViewById<View>(R.id.sectionPosInventoryTracking)
+        val tvStockLabel = view.findViewById<TextView>(R.id.tvPosStockFieldLabel)
         val etStock = view.findViewById<EditText>(R.id.etPosItemStock)
         val etLowAlert = view.findViewById<EditText>(R.id.etPosItemLowAlert)
+        sectionInventory.visibility = if (inventoryEnabled) View.VISIBLE else View.GONE
         val cbMakePublic = view.findViewById<CheckBox>(R.id.cbPosMakePublic)
         val btnCancel = view.findViewById<AppCompatButton>(R.id.btnCancelPosAddItem)
         val btnSave = view.findViewById<AppCompatButton>(R.id.btnSavePosAddItem)
+        val btnDelete = view.findViewById<AppCompatButton>(R.id.btnDeletePosItem)
+
+        val isEditMode = existingItem != null && existingItem.id.isNotBlank()
+        val safeDefaultLow = defaultLowStockThreshold.coerceAtLeast(0)
 
         tvStoreName.text = storeName
         if (!branchName.isNullOrBlank()) {
@@ -239,7 +274,76 @@ object AddEditItemDialogHelper {
                 tvStoreBranch.text = branch.ifBlank { "Main Branch" }
             }
         }
-        cbMakePublic.isChecked = true
+
+        if (isEditMode && existingItem != null) {
+            tvTitle.text = "Edit Item"
+            tvStockLabel.text = "Current Stock"
+            btnSave.text = "Save Changes"
+            btnAddMultiple.visibility = View.GONE
+
+            etName.setText(existingItem.name)
+            etDescription.setText(existingItem.description)
+            etPrice.setText(
+                if (existingItem.price == 0.0) "" else String.format(Locale.US, "%.2f", existingItem.price)
+            )
+            etUnit.setText(existingItem.unit)
+            etStock.setText(existingItem.stockCurrent.coerceAtLeast(0).toString())
+            etLowAlert.setText(existingItem.lowStockThreshold.coerceAtLeast(0).toString())
+            cbMakePublic.isChecked = existingItem.isPublic
+
+            if (canDelete) {
+                btnDelete.visibility = View.VISIBLE
+                btnDelete.setOnClickListener {
+                    ReusableDialogHelper.showCustomDialog(
+                        context = activity,
+                        title = "Delete Item",
+                        message = "Delete \"${existingItem.name}\" from this store? This cannot be undone.",
+                        positiveButtonText = "Delete",
+                        positiveAction = {
+                            activity.lifecycleScope.launch {
+                                val res = PosRepository.deleteProduct(existingItem.id)
+                                if (res.isSuccess) {
+                                    Toast.makeText(activity, "Item deleted.", Toast.LENGTH_SHORT).show()
+                                    dialog.dismiss()
+                                    onComplete?.invoke()
+                                } else {
+                                    Toast.makeText(
+                                        activity,
+                                        UiErrorFormatter.toUserMessage(res.exceptionOrNull(), "Could not delete item."),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
+                        },
+                        negativeButtonText = "Cancel",
+                        negativeAction = {}
+                    )
+                }
+            } else {
+                btnDelete.visibility = View.GONE
+            }
+        } else {
+            tvTitle.text = "Add Item"
+            tvStockLabel.text = "Initial Stock"
+            btnSave.text = "Add Item"
+            btnAddMultiple.visibility = View.VISIBLE
+            btnAddMultiple.setOnClickListener {
+                dialog.dismiss()
+                val intent = Intent(activity, PosAddMultipleItemsActivity::class.java).apply {
+                    putExtra("storeId", storeId)
+                    putExtra("storeName", storeName)
+                    putExtra("branchName", branchName)
+                    putExtra("inventoryEnabled", inventoryEnabled)
+                    if (!defaultCategory.isNullOrBlank() && !defaultCategory.equals("ALL", ignoreCase = true)) {
+                        putExtra("defaultCategory", defaultCategory)
+                    }
+                }
+                activity.startActivity(intent)
+            }
+            btnDelete.visibility = View.GONE
+            etLowAlert.setText(safeDefaultLow.toString())
+            cbMakePublic.isChecked = true
+        }
 
         val categories = mutableListOf<String>()
         val categoryIdMap = mutableMapOf<String, String>()
@@ -252,7 +356,11 @@ object AddEditItemDialogHelper {
             categoryIdMap = categoryIdMap,
             adapter = categoryAdapter,
             spinner = spinnerCategory,
-            selectedCategoryName = defaultCategory?.takeIf { !it.equals("ALL", ignoreCase = true) }
+            selectedCategoryName = if (isEditMode) {
+                existingItem?.category?.takeIf { !it.equals("Uncategorized", ignoreCase = true) }
+            } else {
+                defaultCategory?.takeIf { !it.equals("ALL", ignoreCase = true) }
+            }
         )
 
         val openDropdown = View.OnClickListener {
@@ -281,7 +389,7 @@ object AddEditItemDialogHelper {
             val unitVal = etUnit.text.toString().trim()
             val selectedCategory = spinnerCategory.text.toString().trim()
             val stockVal = (etStock.text.toString().trim().toIntOrNull() ?: 0).coerceAtLeast(0)
-            val lowAlertVal = (etLowAlert.text.toString().trim().toIntOrNull() ?: 10).coerceAtLeast(0)
+            val lowAlertVal = (etLowAlert.text.toString().trim().toIntOrNull() ?: safeDefaultLow).coerceAtLeast(0)
             val isPublicVal = cbMakePublic.isChecked
 
             if (!validateInputs(activity, nameVal, priceValText, unitVal, selectedCategory)) {
@@ -295,29 +403,54 @@ object AddEditItemDialogHelper {
             activity.lifecycleScope.launch {
                 try {
                     val categoryId = resolveOrCreateCategoryId(storeId, selectedCategory, categoryIdMap)
-                    saveNewProductWithChecks(
-                        activity = activity,
-                        storeId = storeId,
-                        dialog = dialog,
-                        nameVal = nameVal,
-                        descriptionVal = descriptionVal,
-                        priceVal = priceVal,
-                        unitVal = unitVal,
-                        categoryId = categoryId,
-                        isPublicVal = isPublicVal,
-                        stockQuantity = stockVal,
-                        lowStockThreshold = lowAlertVal,
-                        onResetButton = {
-                            btnSave.isEnabled = true
-                            btnSave.text = "Add Item"
-                        },
-                        onComplete = onComplete
-                    )
+                    if (isEditMode && existingItem != null) {
+                        val updatePayload = buildJsonObject {
+                            put("name", nameVal)
+                            if (descriptionVal != null) put("description", descriptionVal) else put("description", JsonNull)
+                            put("price", priceVal)
+                            put("unit", unitVal)
+                            if (categoryId != null) put("category_id", categoryId) else put("category_id", JsonNull)
+                            put("is_public", isPublicVal)
+                            if (inventoryEnabled) {
+                                put("stock_quantity", stockVal)
+                                put("low_stock_threshold", lowAlertVal)
+                            }
+                        }
+                        SupabaseProvider.client.postgrest["products"].update(updatePayload) {
+                            filter { eq("id", existingItem.id); eq("store_id", storeId) }
+                        }
+                        Toast.makeText(activity, "Item updated.", Toast.LENGTH_SHORT).show()
+                        dialog.dismiss()
+                        onComplete?.invoke()
+                    } else {
+                        saveNewProductWithChecks(
+                            activity = activity,
+                            storeId = storeId,
+                            dialog = dialog,
+                            nameVal = nameVal,
+                            descriptionVal = descriptionVal,
+                            priceVal = priceVal,
+                            unitVal = unitVal,
+                            categoryId = categoryId,
+                            isPublicVal = isPublicVal,
+                            stockQuantity = if (inventoryEnabled) stockVal else null,
+                            lowStockThreshold = if (inventoryEnabled) lowAlertVal else null,
+                            onResetButton = {
+                                btnSave.isEnabled = true
+                                btnSave.text = "Add Item"
+                            },
+                            onComplete = onComplete
+                        )
+                    }
                 } catch (e: Exception) {
-                    Log.e("AddEditItemDialog", "POS Add Item failed: ${e.localizedMessage}")
+                    Log.e("AddEditItemDialog", "POS Save Item failed: ${e.localizedMessage}")
                     btnSave.isEnabled = true
-                    btnSave.text = "Add Item"
-                    Toast.makeText(activity, "Unable to save product.", Toast.LENGTH_SHORT).show()
+                    btnSave.text = if (isEditMode) "Save Changes" else "Add Item"
+                    Toast.makeText(
+                        activity,
+                        UiErrorFormatter.toUserMessage(e, "Unable to save item."),
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }

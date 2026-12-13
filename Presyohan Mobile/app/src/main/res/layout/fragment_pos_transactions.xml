@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <androidx.swiperefreshlayout.widget.SwipeRefreshLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/swipeRefreshPosTransactions"
     android:layout_width="match_parent"
@@ -13,7 +14,7 @@
         android:layout_height="match_parent"
         android:fillViewport="true"
         android:clipToPadding="false"
-        android:paddingBottom="84dp">
+        android:paddingBottom="88dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -31,39 +32,144 @@
                 android:textStyle="bold"
                 android:layout_marginBottom="12dp" />
 
-            <!-- Sales Archive Hero Card -->
+            <!-- Day / Month Sales Bar Graph Analytics Card -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:background="@drawable/bg_pos_hero_card"
                 android:orientation="vertical"
-                android:padding="16dp"
+                android:padding="14dp"
                 android:layout_marginBottom="12dp">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="Completed POS Transactions"
-                    android:textColor="#64748B"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                <!-- Segmented Range Toggle: Day vs Month -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="38dp"
+                    android:background="@drawable/bg_pos_card_white"
+                    android:padding="3dp"
+                    android:orientation="horizontal"
+                    android:gravity="center"
+                    android:layout_marginBottom="10dp">
 
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnTxRangeDay"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_pos_pill_active"
+                        android:stateListAnimator="@null"
+                        android:text="Day"
+                        android:textAllCaps="false"
+                        android:textColor="@android:color/white"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:layout_marginEnd="2dp" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnTxRangeMonth"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_pos_pill_inactive"
+                        android:stateListAnimator="@null"
+                        android:text="Month"
+                        android:textAllCaps="false"
+                        android:textColor="#64748B"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold"
+                        android:layout_marginStart="2dp" />
+                </LinearLayout>
+
+                <!-- Period Switcher Row: <  Today, Dec 13, 2026  > or <  December 2026  > -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="36dp"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="10dp">
+
+                    <ImageView
+                        android:id="@+id/btnTxPrevDay"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:padding="8dp"
+                        android:src="@drawable/icon_back"
+                        app:tint="@color/presyo_teal"
+                        android:contentDescription="Previous Period"
+                        android:background="@drawable/bg_pos_product_card" />
+
+                    <LinearLayout
+                        android:id="@+id/btnTxPickDate"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:orientation="horizontal"
+                        android:gravity="center"
+                        android:layout_marginHorizontal="8dp"
+                        android:background="@drawable/bg_pos_product_card"
+                        android:clickable="true"
+                        android:focusable="true">
+
+                        <TextView
+                            android:id="@+id/tvTxSelectedDate"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Today, Dec 13, 2026"
+                            android:textColor="@color/presyo_darkblue"
+                            android:textSize="13sp"
+                            android:textStyle="bold" />
+
+                        <ImageView
+                            android:layout_width="14dp"
+                            android:layout_height="14dp"
+                            android:layout_marginStart="6dp"
+                            android:src="@drawable/icon_chevron_down"
+                            app:tint="@color/presyo_teal"
+                            android:contentDescription="Select period" />
+                    </LinearLayout>
+
+                    <ImageView
+                        android:id="@+id/btnTxNextDay"
+                        android:layout_width="34dp"
+                        android:layout_height="34dp"
+                        android:padding="8dp"
+                        android:src="@drawable/icon_arrow_right"
+                        app:tint="@color/presyo_teal"
+                        android:contentDescription="Next Period"
+                        android:background="@drawable/bg_pos_product_card" />
+                </LinearLayout>
+
+                <!-- Sales Total & Receipt Count -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:gravity="center_vertical"
-                    android:layout_marginTop="6dp">
+                    android:gravity="center_vertical">
 
-                    <TextView
-                        android:id="@+id/tvTxTotalSales"
+                    <LinearLayout
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="₱ 0.00"
-                        android:textColor="@color/presyo_orange"
-                        android:textSize="26sp"
-                        android:textStyle="bold" />
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:id="@+id/tvTxScopeLabel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Store Sales"
+                            android:textColor="#64748B"
+                            android:textSize="11.5sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:id="@+id/tvTxTotalSales"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="₱ 0.00"
+                            android:textColor="@color/presyo_orange"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
 
                     <TextView
                         android:id="@+id/tvTxCountBadge"
@@ -72,56 +178,57 @@
                         android:background="@drawable/bg_pos_badge_suki"
                         android:text="0 Receipts"
                         android:textColor="@color/presyo_teal"
-                        android:textSize="12sp"
+                        android:textSize="11.5sp"
                         android:textStyle="bold"
                         android:paddingHorizontal="10dp"
                         android:paddingVertical="4dp" />
                 </LinearLayout>
 
-                <!-- Export Report Actions Row (Owner / Manager) -->
-                <LinearLayout
-                    android:id="@+id/layoutTxExportRow"
+                <!-- Selected Bar Readout Pill (Works for both 3-Hour Day blocks and Month Days) -->
+                <TextView
+                    android:id="@+id/tvTxSelectedBarSummary"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:layout_marginTop="12dp">
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_pos_badge_low_stock"
+                    android:gravity="center"
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="5dp"
+                    android:text="Tap any bar to view sales"
+                    android:textColor="@color/presyo_darkblue"
+                    android:textSize="11.5sp"
+                    android:textStyle="bold" />
 
-                    <androidx.appcompat.widget.AppCompatButton
-                        android:id="@+id/btnExportExcel"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_pos_btn_settle"
-                        android:stateListAnimator="@null"
-                        android:text="Export Excel"
-                        android:textAllCaps="false"
-                        android:textColor="@color/presyo_teal"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:layout_marginEnd="6dp" />
+                <!-- Interactive Bar Chart (Day 8-block or Month daily vertical bars) -->
+                <com.presyohan.app.PosSalesBarChartView
+                    android:id="@+id/posTxBarChart"
+                    android:layout_width="match_parent"
+                    android:layout_height="128dp"
+                    android:layout_marginTop="6dp" />
 
-                    <androidx.appcompat.widget.AppCompatButton
-                        android:id="@+id/btnExportPdf"
-                        android:layout_width="0dp"
-                        android:layout_height="34dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_pos_btn_settle"
-                        android:stateListAnimator="@null"
-                        android:text="Export PDF"
-                        android:textAllCaps="false"
-                        android:textColor="@color/presyo_teal"
-                        android:textSize="12sp"
-                        android:textStyle="bold"
-                        android:layout_marginStart="6dp" />
-                </LinearLayout>
+                <!-- Owner-Only Member Filter Chips -->
+                <HorizontalScrollView
+                    android:id="@+id/hsvTxMemberFilter"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none"
+                    android:layout_marginTop="10dp"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:id="@+id/llTxMemberChips"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal" />
+                </HorizontalScrollView>
             </LinearLayout>
 
-            <!-- Filter Chips Row -->
+            <!-- Payment Method Filter Pills -->
             <HorizontalScrollView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:scrollbars="none"
-                android:layout_marginBottom="14dp">
+                android:layout_marginBottom="8dp">
 
                 <LinearLayout
                     android:layout_width="wrap_content"
@@ -190,7 +297,41 @@
                 </LinearLayout>
             </HorizontalScrollView>
 
-            <!-- Transactions RecyclerView -->
+            <!-- Collapsible Records Toolbar -->
+            <LinearLayout
+                android:id="@+id/layoutTxListHeaderRow"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="4dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/tvTxDaysCountHint"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Tap a date to expand or collapse"
+                    android:textColor="#64748B"
+                    android:textSize="11.5sp" />
+
+                <TextView
+                    android:id="@+id/btnTxToggleExpandAll"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Expand All"
+                    android:textColor="@color/presyo_teal"
+                    android:textSize="12sp"
+                    android:textStyle="bold"
+                    android:paddingHorizontal="6dp"
+                    android:paddingVertical="4dp"
+                    android:clickable="true"
+                    android:focusable="true" />
+            </LinearLayout>
+
+            <!-- Day-Grouped Collapsible Transactions List -->
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvTransactions"
                 android:layout_width="match_parent"
@@ -208,6 +349,7 @@
                 android:orientation="vertical"
                 android:gravity="center"
                 android:padding="22dp"
+                android:layout_marginTop="8dp"
                 android:visibility="gone">
 
                 <TextView
@@ -221,9 +363,10 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Completed counter checkouts will appear here."
+                    android:text="Completed counter checkouts will appear grouped by day here."
                     android:textColor="#94A3B8"
-                    android:textSize="11sp"
+                    android:textSize="11.5sp"
+                    android:gravity="center"
                     android:layout_marginTop="4dp" />
             </LinearLayout>
 

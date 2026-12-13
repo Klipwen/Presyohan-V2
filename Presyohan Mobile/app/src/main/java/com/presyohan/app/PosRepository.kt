@@ -103,6 +103,197 @@ object PosRepository {
         }
     }
 
+    suspend fun bulkRestockProducts(
+        storeId: String,
+        updates: List<PosBulkStockUpdate>
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            if (updates.isEmpty()) return@withContext Result.success(0)
+            val updatesJson = buildJsonArray {
+                updates.forEach { u ->
+                    add(
+                        buildJsonObject {
+                            put("product_id", u.productId)
+                            put("new_stock", u.newStock.coerceAtLeast(0))
+                            if (u.lowStockThreshold != null) {
+                                put("low_stock_threshold", u.lowStockThreshold.coerceAtLeast(0))
+                            }
+                        }
+                    )
+                }
+            }
+            val raw = client.postgrest.rpc(
+                "bulk_restock_products",
+                buildJsonObject {
+                    put("p_store_id", storeId)
+                    put("p_updates", updatesJson)
+                }
+            ).decodeAs<JsonObject>()
+            Result.success(raw.int("updated_count") ?: updates.size)
+        } catch (e: Exception) {
+            Log.e(TAG, "bulkRestockProducts failed for $storeId: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun setStoreActiveMode(
+        storeId: String,
+        mode: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        try {
+            val cleaned = if (mode.equals("standard", ignoreCase = true)) "standard" else "pos"
+            val raw = client.postgrest.rpc(
+                "set_store_active_mode",
+                buildJsonObject {
+                    put("p_store_id", storeId)
+                    put("p_mode", cleaned)
+                }
+            ).decodeAs<JsonObject>()
+            Result.success(raw.str("active_store_mode") ?: cleaned)
+        } catch (e: Exception) {
+            Log.e(TAG, "setStoreActiveMode failed for $storeId: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchStoreModeState(storeId: String): Pair<Boolean, String>? = withContext(Dispatchers.IO) {
+        // 1. Prefer server-side auto-expiry RPC so expired VIP plans stop POS even if creator is offline
+        try {
+            val raw = client.postgrest.rpc(
+                "get_store_effective_mode",
+                buildJsonObject { put("p_store_id", storeId) }
+            ).decodeAs<JsonObject>()
+            val upgraded = raw.bool("is_pos_upgraded") ?: false
+            val mode = raw.str("active_store_mode")?.lowercase(Locale.US)?.trim() ?: "pos"
+            return@withContext upgraded to if (upgraded) mode else "standard"
+        } catch (_: Exception) {
+            // Fallback to direct stores query with client-side expiry check
+        }
+
+        try {
+            val rows = client.postgrest["stores"].select {
+                filter { eq("id", storeId) }
+                limit(1)
+            }.decodeAs<JsonArray>()
+            val obj = rows.firstOrNull() as? JsonObject ?: return@withContext null
+            val rawUpgraded = obj.bool("is_pos_upgraded") ?: false
+            val rawTier = obj.str("subscription_tier") ?: "free"
+            val rawExp = obj.str("subscription_expires_at")
+            val isExpired = rawTier.lowercase(Locale.US) != "free" &&
+                !rawExp.isNullOrBlank() &&
+                SubscriptionManager.calculateSubscriptionDetails(rawTier, rawExp, false).isExpired
+            val upgraded = rawUpgraded && !isExpired
+            val mode = obj.str("active_store_mode")?.lowercase(Locale.US)?.trim() ?: "pos"
+            upgraded to if (upgraded) mode else "standard"
+        } catch (e: Exception) {
+            Log.w(TAG, "fetchStoreModeState failed for $storeId: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun fetchStoreUpgradeEligibility(storeId: String): PosStoreUpgradeEligibility? = withContext(Dispatchers.IO) {
+        try {
+            val raw = client.postgrest.rpc(
+                "get_store_upgrade_eligibility",
+                buildJsonObject { put("p_store_id", storeId) }
+            ).decodeAs<JsonObject>()
+            PosStoreUpgradeEligibility(
+                storeId = raw.str("store_id") ?: storeId,
+                isStoreCreator = raw.bool("is_store_creator") ?: true,
+                creatorUserId = raw.str("creator_user_id"),
+                creatorName = raw.str("creator_name")?.ifBlank { "the store creator" } ?: "the store creator",
+                isPosUpgraded = raw.bool("is_pos_upgraded") ?: false,
+                activeStoreMode = raw.str("active_store_mode") ?: "pos",
+                subscriptionTier = raw.str("subscription_tier")?.lowercase(Locale.US)?.trim() ?: "vip",
+                subscriptionExpiresAt = raw.str("subscription_expires_at")
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "fetchStoreUpgradeEligibility fallback: ${e.message}")
+            null
+        }
+    }
+
+    suspend fun deleteProduct(productId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        try {
+            client.postgrest.rpc(
+                "delete_pos_product",
+                buildJsonObject { put("p_product_id", productId) }
+            )
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Log.e(TAG, "deleteProduct failed for $productId: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchStoreInventoryEnabled(storeId: String): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val rows = client.postgrest["stores"].select {
+                filter { eq("id", storeId) }
+                limit(1)
+            }.decodeAs<JsonArray>()
+            val obj = rows.firstOrNull() as? JsonObject
+            obj?.bool("inventory_tracking_enabled") ?: false
+        } catch (e: Exception) {
+            Log.w(TAG, "fetchStoreInventoryEnabled fallback to false: ${e.message}")
+            false
+        }
+    }
+
+    suspend fun setStoreInventoryTracking(
+        storeId: String,
+        enabled: Boolean
+    ): Result<Boolean> = withContext(Dispatchers.IO) {
+        try {
+            val raw = client.postgrest.rpc(
+                "set_store_inventory_tracking",
+                buildJsonObject {
+                    put("p_store_id", storeId)
+                    put("p_enabled", enabled)
+                }
+            ).decodeAs<JsonObject>()
+            Result.success(raw.bool("inventory_tracking_enabled") ?: enabled)
+        } catch (e: Exception) {
+            Log.e(TAG, "setStoreInventoryTracking failed for $storeId: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchStoreDefaultLowStock(storeId: String): Int = withContext(Dispatchers.IO) {
+        try {
+            val rows = client.postgrest["stores"].select {
+                filter { eq("id", storeId) }
+                limit(1)
+            }.decodeAs<JsonArray>()
+            val obj = rows.firstOrNull() as? JsonObject
+            (obj?.int("default_low_stock_threshold") ?: 10).coerceAtLeast(0)
+        } catch (e: Exception) {
+            Log.w(TAG, "fetchStoreDefaultLowStock fallback to 10: ${e.message}")
+            10
+        }
+    }
+
+    suspend fun updateStoreDefaultLowStock(
+        storeId: String,
+        threshold: Int,
+        applyToExisting: Boolean = false
+    ): Result<Int> = withContext(Dispatchers.IO) {
+        try {
+            val raw = client.postgrest.rpc(
+                "update_store_default_low_stock",
+                buildJsonObject {
+                    put("p_store_id", storeId)
+                    put("p_threshold", threshold.coerceAtLeast(0))
+                    put("p_apply_to_existing", applyToExisting)
+                }
+            ).decodeAs<JsonObject>()
+            Result.success(raw.int("updated_products") ?: 0)
+        } catch (e: Exception) {
+            Log.e(TAG, "updateStoreDefaultLowStock failed for $storeId: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
     // =========================================================================
     // 2. Pending Orders Queue (Hold / Park & Delete)
     // =========================================================================
@@ -464,6 +655,22 @@ object PosRepository {
                 )
             } ?: emptyList()
 
+            val parsedThreeHour = raw["three_hour_sales"]?.jsonArray?.mapNotNull { elem ->
+                val obj = elem as? JsonObject ?: return@mapNotNull null
+                PosThreeHourBucket(
+                    blockIndex = obj.int("block_index") ?: 0,
+                    startHour = obj.int("start_hour") ?: 0,
+                    endHour = obj.int("end_hour") ?: 3,
+                    amount = obj.dbl("amount") ?: 0.0,
+                    orders = obj.int("orders") ?: 0
+                )
+            } ?: emptyList()
+            val threeHour = if (parsedThreeHour.size == 8) {
+                parsedThreeHour
+            } else {
+                buildThreeHourBucketsFromHourly(hourly)
+            }
+
             val topProducts = raw["top_products"]?.jsonArray?.mapNotNull { elem ->
                 val obj = elem as? JsonObject ?: return@mapNotNull null
                 PosTopProductStat(
@@ -474,10 +681,24 @@ object PosRepository {
                 )
             } ?: emptyList()
 
+            val memberSales = raw["member_sales"]?.jsonArray?.mapNotNull { elem ->
+                val obj = elem as? JsonObject ?: return@mapNotNull null
+                PosMemberSaleStat(
+                    userId = obj.str("user_id") ?: "",
+                    name = obj.str("name")?.ifBlank { "Staff" } ?: "Staff",
+                    role = obj.str("role") ?: "employee",
+                    avatarUrl = obj.str("avatar_url"),
+                    orderCount = obj.int("order_count") ?: 0,
+                    totalSales = obj.dbl("total_sales") ?: 0.0
+                )
+            } ?: emptyList()
+
             Result.success(
                 PosDashboardSummary(
                     userRole = raw.str("user_role") ?: "employee",
                     canViewFinancials = raw.bool("can_view_financials") ?: false,
+                    activeStoreMode = raw.str("active_store_mode")?.lowercase(Locale.US)?.trim() ?: "pos",
+                    inventoryTrackingEnabled = raw.bool("inventory_tracking_enabled") ?: false,
                     todayGrossSales = raw.dbl("today_gross_sales") ?: 0.0,
                     todayCashSales = raw.dbl("today_cash_sales") ?: 0.0,
                     todayGcashSales = raw.dbl("today_gcash_sales") ?: 0.0,
@@ -492,12 +713,130 @@ object PosRepository {
                     totalProductCount = raw.int("total_product_count") ?: 0,
                     totalStockUnits = raw.lng("total_stock_units") ?: 0L,
                     lowStockCount = raw.int("low_stock_count") ?: 0,
+                    defaultLowStockThreshold = (raw.int("default_low_stock_threshold") ?: 10).coerceAtLeast(0),
                     hourlySales = hourly,
-                    topProducts = topProducts
+                    threeHourSales = threeHour,
+                    topProducts = topProducts,
+                    memberSales = memberSales
                 )
             )
         } catch (e: Exception) {
             Log.e(TAG, "fetchDashboardSummary failed for $storeId: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchDailySalesChart(
+        storeId: String,
+        targetDateIso: String? = null,
+        memberUserId: String? = null
+    ): Result<PosDailyChartData> = withContext(Dispatchers.IO) {
+        try {
+            val tzOffsetMinutes = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
+            val raw = client.postgrest.rpc(
+                "get_pos_daily_sales_chart",
+                buildJsonObject {
+                    put("p_store_id", storeId)
+                    putNullableString("p_target_date", targetDateIso)
+                    put("p_tz_offset_minutes", tzOffsetMinutes)
+                    putNullableString("p_member_user_id", memberUserId)
+                }
+            ).decodeAs<JsonObject>()
+
+            val buckets = raw["buckets"]?.jsonArray?.mapNotNull { elem ->
+                val obj = elem as? JsonObject ?: return@mapNotNull null
+                PosThreeHourBucket(
+                    blockIndex = obj.int("block_index") ?: 0,
+                    startHour = obj.int("start_hour") ?: 0,
+                    endHour = obj.int("end_hour") ?: 3,
+                    amount = obj.dbl("amount") ?: 0.0,
+                    orders = obj.int("orders") ?: 0
+                )
+            } ?: emptyThreeHourBuckets()
+
+            val members = raw["members"]?.jsonArray?.mapNotNull { elem ->
+                val obj = elem as? JsonObject ?: return@mapNotNull null
+                val uid = obj.str("user_id") ?: return@mapNotNull null
+                PosMemberSaleStat(
+                    userId = uid,
+                    name = obj.str("name")?.ifBlank { "Staff" } ?: "Staff",
+                    role = obj.str("role") ?: "employee",
+                    avatarUrl = obj.str("avatar_url"),
+                    orderCount = obj.int("order_count") ?: 0,
+                    totalSales = obj.dbl("total_sales") ?: 0.0
+                )
+            } ?: emptyList()
+
+            Result.success(
+                PosDailyChartData(
+                    targetDateIso = raw.str("target_date") ?: (targetDateIso ?: todayDateKey()),
+                    totalSales = raw.dbl("total_sales") ?: 0.0,
+                    orderCount = raw.int("order_count") ?: 0,
+                    buckets = if (buckets.size == 8) buckets else emptyThreeHourBuckets(),
+                    members = members
+                )
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "fetchDailySalesChart failed for $storeId: ${e.message}", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchMonthlySalesChart(
+        storeId: String,
+        year: Int,
+        monthOneBased: Int,
+        memberUserId: String? = null
+    ): Result<PosMonthlyChartData> = withContext(Dispatchers.IO) {
+        try {
+            val tzOffsetMinutes = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000
+            val raw = client.postgrest.rpc(
+                "get_pos_monthly_sales_chart",
+                buildJsonObject {
+                    put("p_store_id", storeId)
+                    put("p_year", year)
+                    put("p_month", monthOneBased.coerceIn(1, 12))
+                    put("p_tz_offset_minutes", tzOffsetMinutes)
+                    putNullableString("p_member_user_id", memberUserId)
+                }
+            ).decodeAs<JsonObject>()
+
+            val days = raw["days"]?.jsonArray?.mapNotNull { elem ->
+                val obj = elem as? JsonObject ?: return@mapNotNull null
+                PosMonthlyDayBucket(
+                    day = obj.int("day") ?: 1,
+                    dateIso = obj.str("date") ?: "",
+                    amount = obj.dbl("amount") ?: 0.0,
+                    orders = obj.int("orders") ?: 0
+                )
+            } ?: emptyList()
+
+            val members = raw["members"]?.jsonArray?.mapNotNull { elem ->
+                val obj = elem as? JsonObject ?: return@mapNotNull null
+                val uid = obj.str("user_id") ?: return@mapNotNull null
+                PosMemberSaleStat(
+                    userId = uid,
+                    name = obj.str("name")?.ifBlank { "Staff" } ?: "Staff",
+                    role = obj.str("role") ?: "employee",
+                    avatarUrl = obj.str("avatar_url"),
+                    orderCount = obj.int("order_count") ?: 0,
+                    totalSales = obj.dbl("total_sales") ?: 0.0
+                )
+            } ?: emptyList()
+
+            Result.success(
+                PosMonthlyChartData(
+                    year = raw.int("year") ?: year,
+                    month = raw.int("month") ?: monthOneBased,
+                    daysInMonth = raw.int("days_in_month") ?: days.size.coerceAtLeast(28),
+                    totalSales = raw.dbl("total_sales") ?: 0.0,
+                    orderCount = raw.int("order_count") ?: 0,
+                    days = days,
+                    members = members
+                )
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "fetchMonthlySalesChart failed for $storeId: ${e.message}", e)
             Result.failure(e)
         }
     }
@@ -511,15 +850,25 @@ object PosRepository {
         includeSettled: Boolean = false
     ): Result<List<PosUtangItem>> = withContext(Dispatchers.IO) {
         try {
-            val rawArray = client.postgrest["lista_utang"].select {
-                filter {
-                    eq("store_id", storeId)
-                    if (!includeSettled) {
-                        isIn("status", listOf("unpaid", "partial"))
+            val rawArray = try {
+                client.postgrest.rpc(
+                    "get_pos_utang_list",
+                    buildJsonObject {
+                        put("p_store_id", storeId)
+                        put("p_include_settled", includeSettled)
                     }
-                }
-                order("updated_at", Order.DESCENDING)
-            }.decodeAs<JsonArray>()
+                ).decodeAs<JsonArray>()
+            } catch (_: Exception) {
+                client.postgrest["lista_utang"].select {
+                    filter {
+                        eq("store_id", storeId)
+                        if (!includeSettled) {
+                            isIn("status", listOf("unpaid", "partial"))
+                        }
+                    }
+                    order("updated_at", Order.DESCENDING)
+                }.decodeAs<JsonArray>()
+            }
 
             val list = rawArray.mapNotNull { elem ->
                 val obj = elem as? JsonObject ?: return@mapNotNull null
@@ -530,6 +879,7 @@ object PosRepository {
                     customerName = obj.str("customer_name") ?: "Customer",
                     phone = obj.str("customer_phone") ?: "",
                     isSuki = obj.bool("is_suki") ?: false,
+                    isSelfUtang = obj.bool("is_self_utang") ?: false,
                     balance = obj.dbl("remaining_balance") ?: 0.0,
                     lastDate = formatTimestampShort(updatedAt),
                     totalCredit = obj.dbl("total_credit") ?: 0.0,
@@ -538,6 +888,10 @@ object PosRepository {
                     note = obj.str("note"),
                     orderId = obj.str("order_id"),
                     customerUserId = obj.str("customer_user_id"),
+                    createdBy = obj.str("created_by"),
+                    recordedByName = obj.str("recorded_by_name") ?: "",
+                    staffAvatarUrl = obj.str("staff_avatar_url"),
+                    recordedByAvatarUrl = obj.str("recorded_by_avatar_url"),
                     rawUpdatedAt = updatedAt
                 )
             }
@@ -555,19 +909,21 @@ object PosRepository {
         customerUserId: String? = null,
         isSuki: Boolean = false,
         amount: Double,
-        note: String? = null
+        note: String? = null,
+        isSelfUtang: Boolean = false
     ): Result<Unit> = withContext(Dispatchers.IO) {
         try {
             client.postgrest.rpc(
                 "add_manual_utang",
                 buildJsonObject {
                     put("p_store_id", storeId)
-                    put("p_customer_name", customerName.trim())
+                    putNullableString("p_customer_name", customerName)
                     putNullableString("p_customer_phone", customerPhone)
                     putNullableString("p_customer_user_id", customerUserId)
                     put("p_is_suki", isSuki)
                     put("p_amount", amount)
                     putNullableString("p_note", note)
+                    put("p_is_self_utang", isSelfUtang)
                 }
             )
             Result.success(Unit)
@@ -616,6 +972,7 @@ object PosRepository {
                     amount = obj.dbl("amount") ?: 0.0,
                     paymentMethod = obj.str("payment_method") ?: "cash",
                     note = obj.str("note"),
+                    recordedByName = obj.str("recorded_by_name") ?: "",
                     createdAt = formatTimestampShort(obj.str("created_at"))
                 )
             }
@@ -677,6 +1034,7 @@ object PosRepository {
                     description = obj.str("description") ?: "",
                     amount = obj.dbl("amount") ?: 0.0,
                     date = formatTimestampShort(rawDate),
+                    loggedByName = obj.str("logged_by_name") ?: "",
                     rawExpenseDate = rawDate
                 )
             }
@@ -747,10 +1105,79 @@ object PosRepository {
         }
     }
 
+    fun formatRoleDisplay(role: String?): String = when (role?.lowercase(Locale.US)?.trim()) {
+        "owner" -> "Owner"
+        "manager" -> "Manager"
+        else -> "Sales Staff"
+    }
+
+    fun emptyThreeHourBuckets(): List<PosThreeHourBucket> = (0..7).map { idx ->
+        PosThreeHourBucket(
+            blockIndex = idx,
+            startHour = idx * 3,
+            endHour = (idx + 1) * 3,
+            amount = 0.0,
+            orders = 0
+        )
+    }
+
+    fun buildThreeHourBucketsFromHourly(hourly: List<PosHourlySaleBucket>): List<PosThreeHourBucket> {
+        val amounts = DoubleArray(8)
+        val orders = IntArray(8)
+        hourly.forEach { bucket ->
+            val blk = (bucket.hour.coerceIn(0, 23)) / 3
+            amounts[blk] += bucket.amount
+            orders[blk] += bucket.orders
+        }
+        return (0..7).map { idx ->
+            PosThreeHourBucket(
+                blockIndex = idx,
+                startHour = idx * 3,
+                endHour = (idx + 1) * 3,
+                amount = amounts[idx],
+                orders = orders[idx]
+            )
+        }
+    }
+
+    fun todayDateKey(): String = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+
+    fun formatDateKey(iso: String?): String {
+        val date = parseIsoDate(iso) ?: return todayDateKey()
+        return SimpleDateFormat("yyyy-MM-dd", Locale.US).format(date)
+    }
+
+    fun formatTimeOnly(iso: String?): String {
+        val date = parseIsoDate(iso) ?: return "Just now"
+        return SimpleDateFormat("h:mm a", Locale.US).format(date)
+    }
+
+    fun formatDateHeaderLabel(dateKey: String): String {
+        return try {
+            val parser = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            val date = parser.parse(dateKey) ?: return dateKey
+            val nowCal = Calendar.getInstance()
+            val targetCal = Calendar.getInstance().apply { time = date }
+            val niceDate = SimpleDateFormat("MMM d, yyyy", Locale.US).format(date)
+            when {
+                nowCal.get(Calendar.YEAR) == targetCal.get(Calendar.YEAR) &&
+                    nowCal.get(Calendar.DAY_OF_YEAR) == targetCal.get(Calendar.DAY_OF_YEAR) ->
+                    "Today - $niceDate"
+                nowCal.get(Calendar.YEAR) == targetCal.get(Calendar.YEAR) &&
+                    nowCal.get(Calendar.DAY_OF_YEAR) - 1 == targetCal.get(Calendar.DAY_OF_YEAR) ->
+                    "Yesterday - $niceDate"
+                else -> SimpleDateFormat("EEE, MMM d, yyyy", Locale.US).format(date)
+            }
+        } catch (_: Exception) {
+            dateKey
+        }
+    }
+
     fun toTransactionItem(order: PosOrderRecord): PosTransactionItem {
+        val rawIso = order.completedAt ?: order.createdAt
         return PosTransactionItem(
             orderId = order.orderNumber,
-            timestamp = formatTimestampShort(order.completedAt ?: order.createdAt),
+            timestamp = formatTimestampShort(rawIso),
             paymentMethod = formatPaymentMethodLabel(order.paymentMethod),
             isPendingSync = order.isPendingSync,
             itemsSummary = buildItemsSummary(order.items),
@@ -762,7 +1189,13 @@ object PosRepository {
             changeAmount = order.changeAmount,
             paymentReference = order.paymentReference,
             customerName = order.customerName,
+            cashierUserId = order.cashierUserId,
             cashierName = order.cashierName,
+            cashierAvatarUrl = order.cashierAvatarUrl,
+            cashierRole = order.cashierRole,
+            rawTimestampIso = rawIso,
+            timeOnlyLabel = formatTimeOnly(rawIso),
+            dateKey = formatDateKey(rawIso),
             items = order.items,
             syncError = order.syncError
         )
@@ -885,7 +1318,10 @@ object PosRepository {
             storeId = obj.str("store_id") ?: "",
             orderNumber = obj.str("order_number") ?: "",
             clientOrderUuid = obj.str("client_order_uuid"),
+            cashierUserId = obj.str("cashier_user_id"),
             cashierName = obj.str("cashier_name") ?: "",
+            cashierAvatarUrl = obj.str("cashier_avatar_url"),
+            cashierRole = obj.str("cashier_role") ?: "employee",
             customerName = obj.str("customer_name"),
             customerPhone = obj.str("customer_phone"),
             totalAmount = obj.dbl("total_amount") ?: 0.0,

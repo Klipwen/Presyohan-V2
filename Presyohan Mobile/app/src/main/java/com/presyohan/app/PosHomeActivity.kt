@@ -10,10 +10,15 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityOptionsCompat
+import androidx.core.view.GravityCompat
 import androidx.core.widget.ImageViewCompat
+import androidx.drawerlayout.widget.DrawerLayout
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import java.util.Locale
 
 class PosHomeActivity : AppCompatActivity() {
@@ -26,11 +31,20 @@ class PosHomeActivity : AppCompatActivity() {
         private set
     var userRole: String = "employee"
         private set
+    var isInventoryTrackingEnabled: Boolean = false
+        private set
 
-    val canViewFinancials: Boolean
+    val isOwnerRole: Boolean
+        get() = userRole.equals("owner", ignoreCase = true)
+
+    val canManageInventory: Boolean
         get() = userRole.equals("owner", ignoreCase = true) ||
             userRole.equals("manager", ignoreCase = true)
 
+    val canViewFinancials: Boolean
+        get() = isOwnerRole
+
+    private lateinit var drawerLayout: DrawerLayout
     private lateinit var ivNavHome: ImageView
     private lateinit var ivNavItems: ImageView
     private lateinit var ivNavLista: ImageView
@@ -39,6 +53,10 @@ class PosHomeActivity : AppCompatActivity() {
     private lateinit var tabSettings: View
 
     private var currentTabTag: String = "home"
+    private var isSwitchingMode = false
+
+    @Serializable
+    private data class UnreadNotifRow(val id: String)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -49,12 +67,18 @@ class PosHomeActivity : AppCompatActivity() {
         branchName = intent.getStringExtra("branchName")
         userRole = intent.getStringExtra("userRole")?.lowercase(Locale.US)?.trim() ?: "owner"
 
+        SessionManager.markStoreHome(this, storeId, storeName)
+
         initHeaderAndNavigation()
         initBottomNavigation()
         applyRoleVisibility()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
+                if (::drawerLayout.isInitialized && drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                    drawerLayout.closeDrawer(GravityCompat.START)
+                    return
+                }
                 val current = supportFragmentManager.findFragmentById(R.id.posFragmentContainer)
                 if (current is PosItemsFragment && current.isInSearchMode()) {
                     current.exitSearchMode()
@@ -72,6 +96,10 @@ class PosHomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        SessionManager.markStoreHome(this, storeId, storeName)
+        loadUnreadNotificationBadge()
+        checkStoreWideActiveMode()
+
         if (storeId.isNotBlank() && PosOfflineQueue.getCountForStore(this, storeId) > 0) {
             lifecycleScope.launch {
                 val res = PosRepository.syncOfflineQueue(this@PosHomeActivity, storeId)
@@ -91,35 +119,113 @@ class PosHomeActivity : AppCompatActivity() {
         }
     }
 
+    private fun checkStoreWideActiveMode() {
+        if (storeId.isBlank() || isSwitchingMode) return
+        lifecycleScope.launch {
+            val state = PosRepository.fetchStoreModeState(storeId) ?: return@launch
+            if (isFinishing || isDestroyed || isSwitchingMode) return@launch
+            val (isUpgraded, activeMode) = state
+            if (!isUpgraded || activeMode.equals("standard", ignoreCase = true)) {
+                isSwitchingMode = true
+                val notice = if (!isUpgraded) {
+                    "POS plan expired. Switched to Standard Mode."
+                } else {
+                    "Store switched to Standard Mode."
+                }
+                Toast.makeText(
+                    this@PosHomeActivity,
+                    notice,
+                    Toast.LENGTH_SHORT
+                ).show()
+                openStandardHomeView()
+                return@launch
+            }
+            val invEnabled = PosRepository.fetchStoreInventoryEnabled(storeId)
+            if (!isFinishing && !isDestroyed) {
+                updateInventoryTrackingEnabled(invEnabled)
+            }
+        }
+    }
+
+    fun updateInventoryTrackingEnabled(enabled: Boolean) {
+        if (isInventoryTrackingEnabled == enabled) return
+        isInventoryTrackingEnabled = enabled
+        val current = supportFragmentManager.findFragmentById(R.id.posFragmentContainer)
+        when (current) {
+            is PosItemsFragment -> current.updateInventoryTrackingEnabled(enabled)
+            is PosSettingsFragment -> current.updateInventoryTrackingEnabled(enabled)
+        }
+    }
+
+    private fun loadUnreadNotificationBadge() {
+        val notifDot = findViewById<View>(R.id.notifDot) ?: return
+        val uid = SupabaseProvider.client.auth.currentUserOrNull()?.id
+        if (uid.isNullOrBlank()) {
+            notifDot.visibility = View.GONE
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                val rows = SupabaseProvider.client.postgrest["notifications"].select {
+                    filter {
+                        eq("receiver_user_id", uid)
+                        eq("read", false)
+                    }
+                    limit(1)
+                }.decodeList<UnreadNotifRow>()
+                if (!isFinishing && !isDestroyed) {
+                    notifDot.visibility = if (rows.isNotEmpty()) View.VISIBLE else View.GONE
+                }
+            } catch (_: Exception) {
+                if (!isFinishing && !isDestroyed) {
+                    notifDot.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    fun updateStoreIdentity(newName: String, newBranch: String?) {
+        if (newName.isNotBlank()) storeName = newName
+        branchName = newBranch
+    }
+
     fun updateResolvedRole(resolvedRole: String) {
         val cleaned = resolvedRole.lowercase(Locale.US).trim()
         if (cleaned.isNotBlank() && cleaned != userRole) {
             userRole = cleaned
             applyRoleVisibility()
             val current = supportFragmentManager.findFragmentById(R.id.posFragmentContainer)
-            if (current is PosItemsFragment) {
-                current.updateManagePermission(canViewFinancials)
+            when (current) {
+                is PosItemsFragment -> current.updateResolvedRole(userRole)
+                is PosListaFragment -> current.updateResolvedRole(userRole)
+                is PosTransactionsFragment -> current.updateResolvedRole(userRole)
+                is PosSettingsFragment -> current.updateResolvedRole(userRole)
             }
         }
     }
 
     private fun applyRoleVisibility() {
         if (::tabSettings.isInitialized) {
-            tabSettings.alpha = if (canViewFinancials) 1.0f else 0.45f
+            tabSettings.alpha = 1.0f
         }
     }
 
     private fun initHeaderAndNavigation() {
-        val btnMenu = findViewById<View>(R.id.btnMenu)
-        val btnNotification = findViewById<View>(R.id.btnNotification)
+        drawerLayout = findViewById(R.id.drawerLayout)
+        DrawerHelper.setupDrawer(this, drawerLayout)
 
-        btnMenu.setOnClickListener {
-            val intent = Intent(this, StoreActivity::class.java)
-            startActivity(intent)
+        findViewById<View>(R.id.menuIcon).setOnClickListener {
+            drawerLayout.open()
         }
 
-        btnNotification.setOnClickListener {
-            val intent = Intent(this, NotificationActivity::class.java)
+        findViewById<View>(R.id.notifIcon).setOnClickListener {
+            startActivity(Intent(this, NotificationActivity::class.java))
+        }
+
+        findViewById<View>(R.id.profileIconContainer).setOnClickListener {
+            val intent = Intent(this, SettingsActivity::class.java).apply {
+                putExtra("from_side", "tindiro")
+            }
             startActivity(intent)
         }
     }
@@ -133,6 +239,7 @@ class PosHomeActivity : AppCompatActivity() {
     }
 
     fun openStandardHomeView() {
+        isSwitchingMode = true
         val intent = Intent(this, HomeActivity::class.java).apply {
             putExtra("storeId", storeId)
             putExtra("storeName", storeName)
@@ -164,24 +271,6 @@ class PosHomeActivity : AppCompatActivity() {
     }
 
     fun switchToTab(tabTag: String) {
-        if (tabTag == "settings") {
-            if (!canViewFinancials) {
-                Toast.makeText(
-                    this,
-                    "Owners and managers only.",
-                    Toast.LENGTH_SHORT
-                ).show()
-                return
-            }
-            if (storeId.isBlank()) return
-            val intent = Intent(this, ManageStoreActivity::class.java).apply {
-                putExtra("storeId", storeId)
-                putExtra("storeName", storeName)
-            }
-            startActivity(intent)
-            return
-        }
-
         if (currentTabTag == tabTag && supportFragmentManager.findFragmentById(R.id.posFragmentContainer) != null) {
             return
         }
@@ -203,11 +292,11 @@ class PosHomeActivity : AppCompatActivity() {
             }
             "items" -> {
                 ImageViewCompat.setImageTintList(ivNavItems, ColorStateList.valueOf(orangeColor))
-                fragment = PosItemsFragment.newInstance(storeId, storeName, branchName, canViewFinancials)
+                fragment = PosItemsFragment.newInstance(storeId, storeName, branchName, userRole)
             }
             "lista" -> {
                 ImageViewCompat.setImageTintList(ivNavLista, ColorStateList.valueOf(orangeColor))
-                fragment = PosListaFragment.newInstance(storeId, canViewFinancials)
+                fragment = PosListaFragment.newInstance(storeId, userRole)
             }
             "transactions" -> {
                 ImageViewCompat.setImageTintList(ivNavTransactions, ColorStateList.valueOf(orangeColor))
@@ -215,7 +304,16 @@ class PosHomeActivity : AppCompatActivity() {
                     storeId = storeId,
                     storeName = storeName,
                     branchName = branchName,
-                    canManageOrders = canViewFinancials
+                    userRole = userRole
+                )
+            }
+            "settings" -> {
+                ImageViewCompat.setImageTintList(ivNavSettings, ColorStateList.valueOf(orangeColor))
+                fragment = PosSettingsFragment.newInstance(
+                    storeId = storeId,
+                    storeName = storeName,
+                    branchName = branchName,
+                    userRole = userRole
                 )
             }
             else -> return

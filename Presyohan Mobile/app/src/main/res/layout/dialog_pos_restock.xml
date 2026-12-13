@@ -257,4 +257,19 @@
             android:layout_marginStart="6dp" />
     </LinearLayout>
 
+    <TextView
+        android:id="@+id/btnOpenFastRestockFromDialog"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center"
+        android:paddingVertical="6dp"
+        android:text="Restocking a delivery? Open Fast Restock"
+        android:textColor="@color/presyo_teal"
+        android:textSize="12sp"
+        android:textStyle="bold"
+        android:clickable="true"
+        android:focusable="true"
+        android:visibility="gone" />
+
 </LinearLayout>

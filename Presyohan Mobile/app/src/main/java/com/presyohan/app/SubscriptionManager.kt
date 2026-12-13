@@ -69,6 +69,7 @@ data class PosStoreSlotItem(
     val id: String = "",
     val name: String = "",
     val branch: String? = null,
+    val type: String? = null,
     val is_pos_upgraded: Boolean = false,
     val pos_upgraded_at: String? = null
 )
@@ -680,6 +681,7 @@ object SubscriptionManager {
                     id = obj["id"]?.jsonPrimitive?.contentOrNull ?: "",
                     name = obj["name"]?.jsonPrimitive?.contentOrNull ?: "",
                     branch = obj["branch"]?.jsonPrimitive?.contentOrNull,
+                    type = obj["type"]?.jsonPrimitive?.contentOrNull,
                     is_pos_upgraded = obj["is_pos_upgraded"]?.jsonPrimitive?.booleanOrNull ?: false,
                     pos_upgraded_at = obj["pos_upgraded_at"]?.jsonPrimitive?.contentOrNull
                 )

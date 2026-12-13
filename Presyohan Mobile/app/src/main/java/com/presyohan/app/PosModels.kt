@@ -85,7 +85,10 @@ data class PosOrderRecord(
     val storeId: String = "",
     val orderNumber: String = "",
     val clientOrderUuid: String? = null,
+    val cashierUserId: String? = null,
     val cashierName: String = "",
+    val cashierAvatarUrl: String? = null,
+    val cashierRole: String = "employee",
     val customerName: String? = null,
     val customerPhone: String? = null,
     val totalAmount: Double = 0.0,
@@ -152,6 +155,7 @@ data class PosUtangItem(
     val customerName: String,
     val phone: String = "",
     val isSuki: Boolean = false,
+    val isSelfUtang: Boolean = false,
     val balance: Double = 0.0,
     val lastDate: String = "",
     val totalCredit: Double = balance,
@@ -160,6 +164,10 @@ data class PosUtangItem(
     val note: String? = null,
     val orderId: String? = null,
     val customerUserId: String? = null,
+    val createdBy: String? = null,
+    val recordedByName: String = "",
+    val staffAvatarUrl: String? = null,
+    val recordedByAvatarUrl: String? = null,
     val rawUpdatedAt: String? = null
 )
 
@@ -170,6 +178,7 @@ data class PosUtangPaymentRecord(
     val amount: Double = 0.0,
     val paymentMethod: String = "cash",
     val note: String? = null,
+    val recordedByName: String = "",
     val createdAt: String = ""
 )
 
@@ -180,6 +189,7 @@ data class PosExpenseItem(
     val description: String = "",
     val amount: Double = 0.0,
     val date: String = "",
+    val loggedByName: String = "",
     val rawExpenseDate: String? = null
 )
 
@@ -197,7 +207,13 @@ data class PosTransactionItem(
     val changeAmount: Double = 0.0,
     val paymentReference: String? = null,
     val customerName: String? = null,
+    val cashierUserId: String? = null,
     val cashierName: String = "",
+    val cashierAvatarUrl: String? = null,
+    val cashierRole: String = "employee",
+    val rawTimestampIso: String? = null,
+    val timeOnlyLabel: String = "",
+    val dateKey: String = "",
     val items: List<PosOrderItemRecord> = emptyList(),
     val syncError: String? = null
 )
@@ -207,6 +223,76 @@ data class PosHourlySaleBucket(
     val hour: Int = 0,
     val amount: Double = 0.0,
     val orders: Int = 0
+)
+
+@Serializable
+data class PosThreeHourBucket(
+    val blockIndex: Int = 0,
+    val startHour: Int = 0,
+    val endHour: Int = 3,
+    val amount: Double = 0.0,
+    val orders: Int = 0
+)
+
+data class PosChartBar(
+    val shortLabel: String = "",
+    val fullLabel: String = "",
+    val amount: Double = 0.0,
+    val orders: Int = 0,
+    val tag: String = ""
+)
+
+@Serializable
+data class PosMonthlyDayBucket(
+    val day: Int = 1,
+    val dateIso: String = "",
+    val amount: Double = 0.0,
+    val orders: Int = 0
+)
+
+data class PosMonthlyChartData(
+    val year: Int = 2026,
+    val month: Int = 1,
+    val daysInMonth: Int = 30,
+    val totalSales: Double = 0.0,
+    val orderCount: Int = 0,
+    val days: List<PosMonthlyDayBucket> = emptyList(),
+    val members: List<PosMemberSaleStat> = emptyList()
+)
+
+data class PosStoreUpgradeEligibility(
+    val storeId: String = "",
+    val isStoreCreator: Boolean = true,
+    val creatorUserId: String? = null,
+    val creatorName: String = "the store creator",
+    val isPosUpgraded: Boolean = false,
+    val activeStoreMode: String = "pos",
+    val subscriptionTier: String = "vip",
+    val subscriptionExpiresAt: String? = null
+)
+
+data class PosBulkStockUpdate(
+    val productId: String,
+    val newStock: Int,
+    val lowStockThreshold: Int? = null
+)
+
+@Serializable
+data class PosMemberSaleStat(
+    val userId: String = "",
+    val name: String = "Staff",
+    val role: String = "employee",
+    val avatarUrl: String? = null,
+    val orderCount: Int = 0,
+    val totalSales: Double = 0.0
+)
+
+data class PosDailyChartData(
+    val targetDateIso: String = "",
+    val totalSales: Double = 0.0,
+    val orderCount: Int = 0,
+    val buckets: List<PosThreeHourBucket> = emptyList(),
+    val members: List<PosMemberSaleStat> = emptyList()
 )
 
 @Serializable
@@ -220,6 +306,8 @@ data class PosTopProductStat(
 data class PosDashboardSummary(
     val userRole: String = "employee",
     val canViewFinancials: Boolean = false,
+    val activeStoreMode: String = "pos",
+    val inventoryTrackingEnabled: Boolean = false,
     val todayGrossSales: Double = 0.0,
     val todayCashSales: Double = 0.0,
     val todayGcashSales: Double = 0.0,
@@ -234,8 +322,11 @@ data class PosDashboardSummary(
     val totalProductCount: Int = 0,
     val totalStockUnits: Long = 0L,
     val lowStockCount: Int = 0,
+    val defaultLowStockThreshold: Int = 10,
     val hourlySales: List<PosHourlySaleBucket> = emptyList(),
-    val topProducts: List<PosTopProductStat> = emptyList()
+    val threeHourSales: List<PosThreeHourBucket> = emptyList(),
+    val topProducts: List<PosTopProductStat> = emptyList(),
+    val memberSales: List<PosMemberSaleStat> = emptyList()
 )
 
 data class PosSukiOption(
