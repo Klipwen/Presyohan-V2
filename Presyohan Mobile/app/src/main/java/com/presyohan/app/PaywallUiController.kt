@@ -333,6 +333,7 @@ object PaywallUiController {
                     tierId = targetTierId,
                     isYearly = isYearlyBilling
                 ) { result ->
+                    if (hostActivity.isFinishing || hostActivity.isDestroyed) return@launchSubscriptionPurchase
                     paywallLoadingOverlay.visibility = View.GONE
                     btnPaywallCta.isEnabled = true
                     btnClosePaywall.isEnabled = true

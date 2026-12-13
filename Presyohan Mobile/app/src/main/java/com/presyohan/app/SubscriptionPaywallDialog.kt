@@ -6,6 +6,8 @@ import android.view.LayoutInflater
 import android.view.ViewGroup
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 
 object SubscriptionPaywallDialog {
 
@@ -31,10 +33,15 @@ object SubscriptionPaywallDialog {
             )
         }
 
+        val dialogScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        dialog.setOnDismissListener {
+            dialogScope.cancel()
+        }
+
         PaywallUiController.bind(
             context = context,
             rootView = view,
-            scope = CoroutineScope(Dispatchers.Main),
+            scope = dialogScope,
             initialTierId = initialTierId,
             onClose = { dialog.dismiss() },
             onSubscribed = { targetTierId ->

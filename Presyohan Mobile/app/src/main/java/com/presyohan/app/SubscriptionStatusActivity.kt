@@ -257,6 +257,14 @@ class SubscriptionStatusActivity : AppCompatActivity() {
 
                 btnActiveCancelAction.visibility = View.VISIBLE
                 btnActiveCancelAction.text = manageLabel
+                (btnActiveCancelAction.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                    lp.marginStart = if (btnActiveUpgradeAction.visibility == View.VISIBLE) {
+                        (8 * resources.displayMetrics.density).toInt()
+                    } else {
+                        0
+                    }
+                    btnActiveCancelAction.layoutParams = lp
+                }
                 btnActiveCancelAction.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
                 btnActiveCancelAction.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
                 btnActiveCancelAction.setOnClickListener {
@@ -291,6 +299,14 @@ class SubscriptionStatusActivity : AppCompatActivity() {
 
                 btnActiveCancelAction.visibility = View.VISIBLE
                 btnActiveCancelAction.text = manageLabel
+                (btnActiveCancelAction.layoutParams as? LinearLayout.LayoutParams)?.let { lp ->
+                    lp.marginStart = if (btnActiveUpgradeAction.visibility == View.VISIBLE) {
+                        (8 * resources.displayMetrics.density).toInt()
+                    } else {
+                        0
+                    }
+                    btnActiveCancelAction.layoutParams = lp
+                }
                 btnActiveCancelAction.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
                 btnActiveCancelAction.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
                 btnActiveCancelAction.setOnClickListener {
