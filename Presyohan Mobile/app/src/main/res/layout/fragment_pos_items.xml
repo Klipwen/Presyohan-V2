@@ -9,71 +9,86 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:orientation="vertical">
 
-        <!-- Dedicated Search Mode Header Bar (Hidden until yellow Search FAB is tapped) -->
+        <!-- Dedicated Curved-Bottom Search Mode Bar (Revealed smoothly when Yellow Search FAB is tapped) -->
         <LinearLayout
             android:id="@+id/layoutSearchModeBar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_header_rect_white"
-            android:orientation="horizontal"
-            android:gravity="center_vertical"
-            android:paddingHorizontal="12dp"
-            android:paddingVertical="10dp"
-            android:elevation="3dp"
+            android:background="@drawable/bg_search_header_curved"
+            android:orientation="vertical"
+            android:elevation="6dp"
             android:visibility="gone">
 
-            <ImageView
-                android:id="@+id/btnExitSearchMode"
-                android:layout_width="32dp"
-                android:layout_height="32dp"
-                android:padding="5dp"
-                android:src="@drawable/icon_back"
-                app:tint="@color/presyo_darkblue"
-                android:contentDescription="Exit Search"
-                android:background="?attr/selectableItemBackgroundBorderless" />
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="1dp"
+                android:background="#F1F5F9" />
 
             <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="40dp"
-                android:layout_weight="1"
-                android:layout_marginStart="6dp"
-                android:background="@drawable/bg_pos_product_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
                 android:orientation="horizontal"
                 android:gravity="center_vertical"
-                android:paddingHorizontal="12dp">
+                android:paddingStart="12dp"
+                android:paddingEnd="16dp"
+                android:paddingTop="10dp"
+                android:paddingBottom="14dp">
 
                 <ImageView
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/icon_search"
-                    app:tint="#94A3B8"
-                    android:contentDescription="Search" />
-
-                <EditText
-                    android:id="@+id/etPosSearchQuery"
-                    android:layout_width="0dp"
-                    android:layout_height="match_parent"
-                    android:layout_weight="1"
-                    android:background="@null"
-                    android:hint="Search item, unit, category, or price..."
-                    android:textColor="@color/presyo_darkblue"
-                    android:textColorHint="#94A3B8"
-                    android:textSize="13.5sp"
-                    android:singleLine="true"
-                    android:imeOptions="actionSearch"
-                    android:layout_marginStart="8dp" />
-
-                <ImageView
-                    android:id="@+id/btnClearPosSearch"
-                    android:layout_width="24dp"
-                    android:layout_height="24dp"
-                    android:padding="4dp"
-                    android:src="@drawable/ic_close_gray"
-                    android:contentDescription="Clear Search"
-                    android:visibility="gone"
+                    android:id="@+id/btnExitSearchMode"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:padding="6dp"
+                    android:src="@drawable/icon_back"
+                    app:tint="@color/presyo_darkblue"
+                    android:contentDescription="Exit Search"
                     android:background="?attr/selectableItemBackgroundBorderless" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="42dp"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/bg_search_input_pill"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="14dp">
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:src="@drawable/icon_search"
+                        app:tint="#475569"
+                        android:contentDescription="Search" />
+
+                    <EditText
+                        android:id="@+id/etPosSearchQuery"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:hint="Search Item"
+                        android:textColor="@color/presyo_darkblue"
+                        android:textColorHint="#64748B"
+                        android:textSize="14sp"
+                        android:singleLine="true"
+                        android:imeOptions="actionSearch"
+                        android:layout_marginStart="10dp" />
+
+                    <ImageView
+                        android:id="@+id/btnClearPosSearch"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:padding="4dp"
+                        android:src="@drawable/ic_close_gray"
+                        android:contentDescription="Clear Search"
+                        android:visibility="gone"
+                        android:background="?attr/selectableItemBackgroundBorderless" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 

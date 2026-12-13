@@ -83,23 +83,18 @@
                     android:layout_marginTop="1dp" />
             </LinearLayout>
 
-            <!-- Kept intentionally disabled/unclickable until VIP Add Multiple Items is implemented -->
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnPosAddMultiple"
                 android:layout_width="wrap_content"
                 android:layout_height="34dp"
-                android:background="@drawable/bg_pos_pill_inactive"
+                android:background="@drawable/bg_pos_btn_settle"
                 android:stateListAnimator="@null"
-                android:text="Add Multiple Items"
+                android:text="Add Multiple"
                 android:textAllCaps="false"
-                android:textColor="#94A3B8"
-                android:textSize="11sp"
+                android:textColor="@color/presyo_teal"
+                android:textSize="11.5sp"
                 android:textStyle="bold"
-                android:paddingHorizontal="10dp"
-                android:alpha="0.65"
-                android:enabled="false"
-                android:clickable="false"
-                android:focusable="false" />
+                android:paddingHorizontal="12dp" />
         </LinearLayout>
 
         <!-- Item Name -->
@@ -256,8 +251,9 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Inventory Section: Stock Quantity & Low Alert At -->
+        <!-- Inventory Section: Stock Quantity & Low Alert At (Hidden when Inventory Management is OFF) -->
         <LinearLayout
+            android:id="@+id/sectionPosInventoryTracking"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:background="@drawable/bg_pos_hero_card"
@@ -287,6 +283,7 @@
                     android:layout_marginEnd="6dp">
 
                     <TextView
+                        android:id="@+id/tvPosStockFieldLabel"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:text="Initial Stock"
@@ -398,6 +395,21 @@
                 android:textStyle="bold"
                 android:layout_marginStart="6dp" />
         </LinearLayout>
+
+        <!-- Owner-only Delete Item action in Edit Mode (Presyohan Orange outline, no red) -->
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnDeletePosItem"
+            android:layout_width="match_parent"
+            android:layout_height="42dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_btn_orange_outline"
+            android:stateListAnimator="@null"
+            android:text="Delete Item"
+            android:textAllCaps="false"
+            android:textColor="@color/presyo_darkblue"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
 
     </LinearLayout>
 </ScrollView>

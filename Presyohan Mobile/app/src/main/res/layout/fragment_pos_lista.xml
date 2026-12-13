@@ -14,7 +14,7 @@
         android:layout_height="match_parent"
         android:fillViewport="true"
         android:clipToPadding="false"
-        android:paddingBottom="84dp">
+        android:paddingBottom="88dp">
 
         <LinearLayout
             android:layout_width="match_parent"
@@ -32,14 +32,16 @@
                 android:textStyle="bold"
                 android:layout_marginBottom="12dp" />
 
-            <!-- Top Segmented Navigation Pills: Utang Ledger vs Store Expenses -->
+            <!-- Top Segmented Navigation Pills: Utang vs Expenses (Hidden completely for Sales Staff) -->
             <LinearLayout
                 android:id="@+id/layoutListaSegmentRow"
                 android:layout_width="match_parent"
-                android:layout_height="44dp"
+                android:layout_height="46dp"
+                android:background="@drawable/bg_pos_card_white"
+                android:padding="4dp"
                 android:orientation="horizontal"
                 android:gravity="center"
-                android:layout_marginBottom="16dp">
+                android:layout_marginBottom="14dp">
 
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnSegUtang"
@@ -48,12 +50,12 @@
                     android:layout_weight="1"
                     android:background="@drawable/bg_pos_pill_active"
                     android:stateListAnimator="@null"
-                    android:text="Utang Ledger"
+                    android:text="Utang"
                     android:textAllCaps="false"
                     android:textColor="@android:color/white"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    android:layout_marginEnd="6dp" />
+                    android:layout_marginEnd="3dp" />
 
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnSegExpenses"
@@ -62,12 +64,12 @@
                     android:layout_weight="1"
                     android:background="@drawable/bg_pos_pill_inactive"
                     android:stateListAnimator="@null"
-                    android:text="Store Expenses"
+                    android:text="Expenses"
                     android:textAllCaps="false"
                     android:textColor="#64748B"
                     android:textSize="13sp"
                     android:textStyle="bold"
-                    android:layout_marginStart="6dp" />
+                    android:layout_marginStart="3dp" />
             </LinearLayout>
 
             <!-- ================= SECTION 1: UTANG LEDGER ================= -->
@@ -78,20 +80,21 @@
                 android:orientation="vertical"
                 android:visibility="visible">
 
+                <!-- Compact Collectibles Summary Card -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_pos_hero_card"
                     android:orientation="vertical"
                     android:padding="16dp"
-                    android:layout_marginBottom="14dp">
+                    android:layout_marginBottom="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Total Collectibles (Utang)"
+                        android:text="Total Collectibles"
                         android:textColor="#64748B"
-                        android:textSize="13sp"
+                        android:textSize="12.5sp"
                         android:textStyle="bold" />
 
                     <LinearLayout
@@ -99,7 +102,7 @@
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
-                        android:layout_marginTop="6dp">
+                        android:layout_marginTop="4dp">
 
                         <TextView
                             android:id="@+id/tvTotalUtangCollectibles"
@@ -116,51 +119,56 @@
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:background="@drawable/bg_pos_badge_suki"
-                            android:text="0 Accounts"
+                            android:text="0 Active"
                             android:textColor="@color/presyo_teal"
-                            android:textSize="12sp"
+                            android:textSize="11.5sp"
                             android:textStyle="bold"
                             android:paddingHorizontal="10dp"
                             android:paddingVertical="4dp" />
                     </LinearLayout>
                 </LinearLayout>
 
-                <!-- Search Bar & + Add Utang Row -->
+                <!-- Filter Pills (Unpaid / Paid) + Add Utang Action -->
                 <LinearLayout
                     android:layout_width="match_parent"
-                    android:layout_height="44dp"
+                    android:layout_height="38dp"
                     android:orientation="horizontal"
                     android:gravity="center_vertical"
-                    android:layout_marginBottom="14dp">
+                    android:layout_marginBottom="10dp">
 
-                    <LinearLayout
-                        android:layout_width="0dp"
+                    <TextView
+                        android:id="@+id/btnFilterUnpaid"
+                        android:layout_width="wrap_content"
                         android:layout_height="match_parent"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_pos_product_card"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:paddingHorizontal="12dp">
+                        android:gravity="center"
+                        android:background="@drawable/bg_pos_pill_active"
+                        android:paddingHorizontal="16dp"
+                        android:text="Unpaid"
+                        android:textColor="@android:color/white"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:layout_marginEnd="6dp" />
 
-                        <ImageView
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:src="@drawable/icon_search"
-                            app:tint="#94A3B8"
-                            android:contentDescription="Search" />
+                    <TextView
+                        android:id="@+id/btnFilterPaid"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:background="@drawable/bg_pos_pill_inactive"
+                        android:paddingHorizontal="16dp"
+                        android:text="Paid"
+                        android:textColor="#64748B"
+                        android:textSize="12sp"
+                        android:textStyle="bold"
+                        android:clickable="true"
+                        android:focusable="true" />
 
-                        <EditText
-                            android:id="@+id/etSearchCustomer"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:background="@null"
-                            android:hint="Search suki or name..."
-                            android:textColor="#023047"
-                            android:textColorHint="#94A3B8"
-                            android:textSize="13sp"
-                            android:singleLine="true"
-                            android:layout_marginStart="8dp" />
-                    </LinearLayout>
+                    <View
+                        android:layout_width="0dp"
+                        android:layout_height="1dp"
+                        android:layout_weight="1" />
 
                     <androidx.appcompat.widget.AppCompatButton
                         android:id="@+id/btnAddUtang"
@@ -174,8 +182,48 @@
                         android:textColor="@android:color/white"
                         android:textSize="12sp"
                         android:textStyle="bold"
-                        android:paddingHorizontal="14dp"
-                        android:layout_marginStart="10dp" />
+                        android:paddingHorizontal="14dp" />
+                </LinearLayout>
+
+                <!-- Search Bar with X Clear Button -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:background="@drawable/bg_pos_card_white"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical"
+                    android:paddingHorizontal="12dp"
+                    android:layout_marginBottom="12dp">
+
+                    <ImageView
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:src="@drawable/icon_search"
+                        app:tint="#94A3B8"
+                        android:contentDescription="Search" />
+
+                    <EditText
+                        android:id="@+id/etSearchCustomer"
+                        android:layout_width="0dp"
+                        android:layout_height="match_parent"
+                        android:layout_weight="1"
+                        android:background="@null"
+                        android:hint="Search borrower, staff, or note..."
+                        android:textColor="@color/presyo_darkblue"
+                        android:textColorHint="#94A3B8"
+                        android:textSize="13sp"
+                        android:singleLine="true"
+                        android:layout_marginStart="8dp" />
+
+                    <ImageView
+                        android:id="@+id/btnClearUtangSearch"
+                        android:layout_width="24dp"
+                        android:layout_height="24dp"
+                        android:padding="4dp"
+                        android:src="@drawable/ic_close_gray"
+                        android:contentDescription="Clear Search"
+                        android:visibility="gone"
+                        android:background="?attr/selectableItemBackgroundBorderless" />
                 </LinearLayout>
 
                 <androidx.recyclerview.widget.RecyclerView
@@ -197,24 +245,27 @@
                     android:visibility="gone">
 
                     <TextView
+                        android:id="@+id/tvUtangEmptyTitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="No active Utang accounts"
+                        android:text="No unpaid utang accounts"
                         android:textColor="#475569"
                         android:textSize="14sp"
                         android:textStyle="bold" />
 
                     <TextView
+                        android:id="@+id/tvUtangEmptySubtitle"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Utang checkouts and manual credit entries appear here."
+                        android:text="Customer credit checkouts and manual utang entries appear here."
                         android:textColor="#94A3B8"
-                        android:textSize="11sp"
+                        android:textSize="11.5sp"
+                        android:gravity="center"
                         android:layout_marginTop="4dp" />
                 </LinearLayout>
             </LinearLayout>
 
-            <!-- ================= SECTION 2: STORE EXPENSES ================= -->
+            <!-- ================= SECTION 2: STORE EXPENSES (OWNER & MANAGER ONLY) ================= -->
             <LinearLayout
                 android:id="@+id/sectionExpenses"
                 android:layout_width="match_parent"
@@ -228,14 +279,14 @@
                     android:background="@drawable/bg_pos_hero_card"
                     android:orientation="vertical"
                     android:padding="16dp"
-                    android:layout_marginBottom="14dp">
+                    android:layout_marginBottom="12dp">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Store Expenses (Today)"
+                        android:text="Store Expenses Today"
                         android:textColor="#64748B"
-                        android:textSize="13sp"
+                        android:textSize="12.5sp"
                         android:textStyle="bold" />
 
                     <LinearLayout
@@ -243,7 +294,7 @@
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
-                        android:layout_marginTop="6dp">
+                        android:layout_marginTop="4dp">
 
                         <TextView
                             android:id="@+id/tvExpensesTodayAmount"
@@ -259,8 +310,8 @@
                             android:id="@+id/tvExpensesMonthAmount"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="Month: ₱ 0.00"
-                            android:textColor="#64748B"
+                            android:text="This Month: ₱ 0.00"
+                            android:textColor="#475569"
                             android:textSize="12sp"
                             android:textStyle="bold" />
                     </LinearLayout>
@@ -270,8 +321,18 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:orientation="horizontal"
-                    android:gravity="end"
-                    android:layout_marginBottom="14dp">
+                    android:gravity="center_vertical"
+                    android:layout_marginBottom="12dp">
+
+                    <TextView
+                        android:id="@+id/tvExpenseDeleteHint"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Press and hold an expense to delete."
+                        android:textColor="#94A3B8"
+                        android:textSize="11sp"
+                        android:visibility="gone" />
 
                     <androidx.appcompat.widget.AppCompatButton
                         android:id="@+id/btnRecordExpense"
@@ -280,7 +341,7 @@
                         android:background="@drawable/button_round"
                         android:backgroundTint="@color/presyo_orange"
                         android:stateListAnimator="@null"
-                        android:text="+ Record Expense"
+                        android:text="+ Add Expense"
                         android:textAllCaps="false"
                         android:textColor="@android:color/white"
                         android:textSize="12sp"
@@ -317,9 +378,9 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="Log restocking, bills, or supplies to track Net Profit."
+                        android:text="Log restocking, bills, or supplies for this store."
                         android:textColor="#94A3B8"
-                        android:textSize="11sp"
+                        android:textSize="11.5sp"
                         android:layout_marginTop="4dp" />
                 </LinearLayout>
             </LinearLayout>

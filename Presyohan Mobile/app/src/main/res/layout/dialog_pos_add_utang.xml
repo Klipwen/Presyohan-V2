@@ -25,7 +25,7 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="Add Utang Entry"
-                android:textColor="#023047"
+                android:textColor="@color/presyo_darkblue"
                 android:textSize="17sp"
                 android:textStyle="bold" />
 
@@ -39,73 +39,146 @@
                 android:background="?attr/selectableItemBackgroundBorderless" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/tvAddUtangSukiLabel"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Pick Connected Suki"
-            android:textColor="#64748B"
-            android:textSize="11sp"
-            android:layout_marginTop="12dp"
-            android:visibility="gone" />
+        <!-- Utang Type Toggle: Customer Utang vs My Own Utang -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="38dp"
+            android:orientation="horizontal"
+            android:layout_marginTop="12dp">
 
-        <HorizontalScrollView
-            android:id="@+id/hsvAddUtangSukis"
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnUtangTypeCustomer"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pos_pill_active"
+                android:stateListAnimator="@null"
+                android:text="Customer Utang"
+                android:textAllCaps="false"
+                android:textColor="@android:color/white"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:layout_marginEnd="6dp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnUtangTypeSelf"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@drawable/bg_pos_pill_inactive"
+                android:stateListAnimator="@null"
+                android:text="My Own Utang"
+                android:textAllCaps="false"
+                android:textColor="#64748B"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:layout_marginStart="6dp" />
+        </LinearLayout>
+
+        <!-- Self-Utang Info Banner (Shown only when My Own Utang is selected) -->
+        <LinearLayout
+            android:id="@+id/layoutSelfUtangNotice"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:scrollbars="none"
-            android:layout_marginTop="4dp"
+            android:background="@drawable/bg_pos_notice_cream"
+            android:orientation="vertical"
+            android:padding="12dp"
+            android:layout_marginTop="12dp"
             android:visibility="gone">
 
-            <LinearLayout
-                android:id="@+id/llAddUtangSukiChips"
+            <TextView
+                android:id="@+id/tvSelfUtangBorrowerName"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal" />
-        </HorizontalScrollView>
+                android:text="Borrower: Staff"
+                android:textColor="@color/presyo_darkblue"
+                android:textSize="13.5sp"
+                android:textStyle="bold" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="Customer Name"
-            android:textColor="#64748B"
-            android:textSize="11sp"
-            android:layout_marginTop="12dp" />
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Recorded under your account. Only the store owner can mark personal staff utang as paid."
+                android:textColor="#475569"
+                android:textSize="11.5sp"
+                android:layout_marginTop="3dp" />
+        </LinearLayout>
 
-        <EditText
-            android:id="@+id/etAddUtangName"
+        <!-- Customer Section (Hidden when My Own Utang is selected) -->
+        <LinearLayout
+            android:id="@+id/sectionCustomerUtangFields"
             android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:background="@drawable/bg_pos_product_card"
-            android:hint="e.g. Juan Dela Cruz"
-            android:textColor="#023047"
-            android:textColorHint="#94A3B8"
-            android:textSize="14sp"
-            android:singleLine="true"
-            android:paddingHorizontal="12dp"
-            android:layout_marginTop="4dp" />
-
-        <TextView
-            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Phone Number (Optional)"
-            android:textColor="#64748B"
-            android:textSize="11sp"
-            android:layout_marginTop="10dp" />
+            android:orientation="vertical">
 
-        <EditText
-            android:id="@+id/etAddUtangPhone"
-            android:layout_width="match_parent"
-            android:layout_height="44dp"
-            android:background="@drawable/bg_pos_product_card"
-            android:inputType="phone"
-            android:hint="0917-..."
-            android:textColor="#023047"
-            android:textColorHint="#94A3B8"
-            android:textSize="14sp"
-            android:singleLine="true"
-            android:paddingHorizontal="12dp"
-            android:layout_marginTop="4dp" />
+            <TextView
+                android:id="@+id/tvAddUtangSukiLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Pick Connected Suki"
+                android:textColor="#64748B"
+                android:textSize="11sp"
+                android:layout_marginTop="12dp"
+                android:visibility="gone" />
+
+            <HorizontalScrollView
+                android:id="@+id/hsvAddUtangSukis"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:scrollbars="none"
+                android:layout_marginTop="4dp"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/llAddUtangSukiChips"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Customer Name"
+                android:textColor="#64748B"
+                android:textSize="11sp"
+                android:layout_marginTop="12dp" />
+
+            <EditText
+                android:id="@+id/etAddUtangName"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_pos_product_card"
+                android:hint="e.g. Juan Dela Cruz"
+                android:textColor="@color/presyo_darkblue"
+                android:textColorHint="#94A3B8"
+                android:textSize="14sp"
+                android:singleLine="true"
+                android:paddingHorizontal="12dp"
+                android:layout_marginTop="4dp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Phone Number (Optional)"
+                android:textColor="#64748B"
+                android:textSize="11sp"
+                android:layout_marginTop="10dp" />
+
+            <EditText
+                android:id="@+id/etAddUtangPhone"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_pos_product_card"
+                android:inputType="phone"
+                android:hint="0917-..."
+                android:textColor="@color/presyo_darkblue"
+                android:textColorHint="#94A3B8"
+                android:textSize="14sp"
+                android:singleLine="true"
+                android:paddingHorizontal="12dp"
+                android:layout_marginTop="4dp" />
+        </LinearLayout>
 
         <TextView
             android:layout_width="wrap_content"
@@ -122,7 +195,7 @@
             android:background="@drawable/bg_pos_product_card"
             android:inputType="numberDecimal"
             android:hint="0.00"
-            android:textColor="#023047"
+            android:textColor="@color/presyo_darkblue"
             android:textColorHint="#94A3B8"
             android:textSize="16sp"
             android:textStyle="bold"
@@ -143,7 +216,7 @@
             android:layout_height="44dp"
             android:background="@drawable/bg_pos_product_card"
             android:hint="e.g. Groceries, payable Friday"
-            android:textColor="#023047"
+            android:textColor="@color/presyo_darkblue"
             android:textColorHint="#94A3B8"
             android:textSize="13sp"
             android:singleLine="true"

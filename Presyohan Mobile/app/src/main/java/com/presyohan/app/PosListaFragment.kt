@@ -30,9 +30,17 @@ import java.util.Locale
 class PosListaFragment : Fragment() {
 
     private var storeId: String = ""
-    private var canViewExpenses: Boolean = true
+    private var userRole: String = "employee"
+
+    private val isOwner: Boolean
+        get() = userRole.equals("owner", ignoreCase = true)
+
+    private val canAccessExpenses: Boolean
+        get() = userRole.equals("owner", ignoreCase = true) ||
+            userRole.equals("manager", ignoreCase = true)
 
     private lateinit var swipeRefresh: SwipeRefreshLayout
+    private lateinit var layoutListaSegmentRow: View
     private lateinit var btnSegUtang: AppCompatButton
     private lateinit var btnSegExpenses: AppCompatButton
     private lateinit var sectionUtang: LinearLayout
@@ -40,12 +48,18 @@ class PosListaFragment : Fragment() {
 
     private lateinit var tvTotalUtangCollectibles: TextView
     private lateinit var tvUtangActiveAccounts: TextView
+    private lateinit var btnFilterUnpaid: TextView
+    private lateinit var btnFilterPaid: TextView
     private lateinit var etSearchCustomer: EditText
+    private lateinit var btnClearUtangSearch: ImageView
     private lateinit var rvUtangList: RecyclerView
     private lateinit var layoutUtangEmpty: View
+    private lateinit var tvUtangEmptyTitle: TextView
+    private lateinit var tvUtangEmptySubtitle: TextView
 
     private lateinit var tvExpensesTodayAmount: TextView
     private lateinit var tvExpensesMonthAmount: TextView
+    private lateinit var tvExpenseDeleteHint: TextView
     private lateinit var rvExpensesList: RecyclerView
     private lateinit var layoutExpensesEmpty: View
 
@@ -55,13 +69,14 @@ class PosListaFragment : Fragment() {
     private val allUtang = mutableListOf<PosUtangItem>()
     private val allExpenses = mutableListOf<PosExpenseItem>()
     private var searchQuery: String = ""
+    private var showPaidOnly: Boolean = false
 
     companion object {
-        fun newInstance(storeId: String, canViewExpenses: Boolean = true): PosListaFragment {
+        fun newInstance(storeId: String, userRole: String = "employee"): PosListaFragment {
             return PosListaFragment().apply {
                 arguments = Bundle().apply {
                     putString("STORE_ID", storeId)
-                    putBoolean("CAN_VIEW_EXPENSES", canViewExpenses)
+                    putString("USER_ROLE", userRole.lowercase(Locale.US).trim())
                 }
             }
         }
@@ -71,7 +86,7 @@ class PosListaFragment : Fragment() {
         super.onCreate(savedInstanceState)
         arguments?.let {
             storeId = it.getString("STORE_ID") ?: ""
-            canViewExpenses = it.getBoolean("CAN_VIEW_EXPENSES", true)
+            userRole = it.getString("USER_ROLE")?.lowercase(Locale.US)?.trim() ?: "employee"
         }
     }
 
@@ -86,8 +101,22 @@ class PosListaFragment : Fragment() {
         return root
     }
 
+    fun updateResolvedRole(resolvedRole: String) {
+        userRole = resolvedRole.lowercase(Locale.US).trim()
+        if (::layoutListaSegmentRow.isInitialized) {
+            applyRoleVisibility()
+            loadAllData()
+        }
+    }
+
     private fun initViews(root: View) {
+        val hostRole = (activity as? PosHomeActivity)?.userRole
+        if (!hostRole.isNullOrBlank()) {
+            userRole = hostRole.lowercase(Locale.US).trim()
+        }
+
         swipeRefresh = root.findViewById(R.id.swipeRefreshPosLista)
+        layoutListaSegmentRow = root.findViewById(R.id.layoutListaSegmentRow)
         btnSegUtang = root.findViewById(R.id.btnSegUtang)
         btnSegExpenses = root.findViewById(R.id.btnSegExpenses)
         sectionUtang = root.findViewById(R.id.sectionUtang)
@@ -95,12 +124,18 @@ class PosListaFragment : Fragment() {
 
         tvTotalUtangCollectibles = root.findViewById(R.id.tvTotalUtangCollectibles)
         tvUtangActiveAccounts = root.findViewById(R.id.tvUtangActiveAccounts)
+        btnFilterUnpaid = root.findViewById(R.id.btnFilterUnpaid)
+        btnFilterPaid = root.findViewById(R.id.btnFilterPaid)
         etSearchCustomer = root.findViewById(R.id.etSearchCustomer)
+        btnClearUtangSearch = root.findViewById(R.id.btnClearUtangSearch)
         rvUtangList = root.findViewById(R.id.rvUtangList)
         layoutUtangEmpty = root.findViewById(R.id.layoutUtangEmpty)
+        tvUtangEmptyTitle = root.findViewById(R.id.tvUtangEmptyTitle)
+        tvUtangEmptySubtitle = root.findViewById(R.id.tvUtangEmptySubtitle)
 
         tvExpensesTodayAmount = root.findViewById(R.id.tvExpensesTodayAmount)
         tvExpensesMonthAmount = root.findViewById(R.id.tvExpensesMonthAmount)
+        tvExpenseDeleteHint = root.findViewById(R.id.tvExpenseDeleteHint)
         rvExpensesList = root.findViewById(R.id.rvExpensesList)
         layoutExpensesEmpty = root.findViewById(R.id.layoutExpensesEmpty)
 
@@ -110,56 +145,115 @@ class PosListaFragment : Fragment() {
         )
         swipeRefresh.setOnRefreshListener { loadAllData() }
 
-        // Enforce cashier role restrictions: hide Store Expenses for employees
-        val hostAllowsFinancials = (activity as? PosHomeActivity)?.canViewFinancials ?: canViewExpenses
-        canViewExpenses = canViewExpenses && hostAllowsFinancials
-        if (!canViewExpenses) {
-            btnSegExpenses.visibility = View.GONE
-            sectionExpenses.visibility = View.GONE
-        }
-
         btnSegUtang.setOnClickListener { showUtangSection() }
         btnSegExpenses.setOnClickListener {
-            if (canViewExpenses) {
+            if (canAccessExpenses) {
                 showExpensesSection()
-            } else {
-                Toast.makeText(
-                    requireContext(),
-                    "Owners and managers only.",
-                    Toast.LENGTH_SHORT
-                ).show()
             }
         }
 
-        rvUtangList.layoutManager = LinearLayoutManager(requireContext())
-        utangAdapter = PosUtangAdapter(emptyList()) { item ->
-            showSettleUtangDialog(item)
+        btnFilterUnpaid.setOnClickListener {
+            showPaidOnly = false
+            updateUtangFilterPills()
+            applyUtangFilter()
         }
+        btnFilterPaid.setOnClickListener {
+            showPaidOnly = true
+            updateUtangFilterPills()
+            applyUtangFilter()
+        }
+
+        rvUtangList.layoutManager = LinearLayoutManager(requireContext())
+        utangAdapter = PosUtangAdapter(
+            items = emptyList(),
+            canSettle = { item -> canSettleUtang(item) },
+            showOwnerOnlyHint = { item ->
+                userRole == "manager" &&
+                    item.isSelfUtang &&
+                    item.balance > 0.0 &&
+                    !item.status.equals("settled", ignoreCase = true)
+            },
+            onSettleClick = { item -> showSettleUtangDialog(item) }
+        )
         rvUtangList.adapter = utangAdapter
 
         rvExpensesList.layoutManager = LinearLayoutManager(requireContext())
-        expenseAdapter = PosExpenseAdapter(emptyList()) { item ->
-            confirmDeleteExpense(item)
-        }
+        expenseAdapter = PosExpenseAdapter(
+            items = emptyList(),
+            onLongClick = { item ->
+                if (isOwner) {
+                    confirmDeleteExpense(item)
+                }
+            }
+        )
         rvExpensesList.adapter = expenseAdapter
 
         etSearchCustomer.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
                 searchQuery = s?.toString()?.trim() ?: ""
+                btnClearUtangSearch.visibility = if (searchQuery.isNotEmpty()) View.VISIBLE else View.GONE
                 applyUtangFilter()
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+
+        btnClearUtangSearch.setOnClickListener {
+            etSearchCustomer.setText("")
+            etSearchCustomer.requestFocus()
+        }
 
         root.findViewById<AppCompatButton>(R.id.btnAddUtang)?.setOnClickListener {
             showAddUtangDialog()
         }
 
         root.findViewById<AppCompatButton>(R.id.btnRecordExpense)?.setOnClickListener {
-            if (canViewExpenses) {
+            if (canAccessExpenses) {
                 showAddExpenseDialog()
             }
+        }
+
+        applyRoleVisibility()
+        updateUtangFilterPills()
+    }
+
+    private fun applyRoleVisibility() {
+        if (!canAccessExpenses) {
+            // Sales Staff: Expenses tab is completely hidden — Utang only
+            layoutListaSegmentRow.visibility = View.GONE
+            sectionExpenses.visibility = View.GONE
+            sectionUtang.visibility = View.VISIBLE
+        } else {
+            layoutListaSegmentRow.visibility = View.VISIBLE
+            tvExpenseDeleteHint.visibility = if (isOwner) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun canSettleUtang(item: PosUtangItem): Boolean {
+        if (item.status.equals("settled", ignoreCase = true) ||
+            item.status.equals("cancelled", ignoreCase = true) ||
+            item.balance <= 0.0
+        ) {
+            return false
+        }
+        return when (userRole) {
+            "owner" -> true
+            "manager" -> !item.isSelfUtang
+            else -> false
+        }
+    }
+
+    private fun updateUtangFilterPills() {
+        if (!showPaidOnly) {
+            btnFilterUnpaid.setBackgroundResource(R.drawable.bg_pos_pill_active)
+            btnFilterUnpaid.setTextColor(Color.WHITE)
+            btnFilterPaid.setBackgroundResource(R.drawable.bg_pos_pill_inactive)
+            btnFilterPaid.setTextColor(Color.parseColor("#64748B"))
+        } else {
+            btnFilterPaid.setBackgroundResource(R.drawable.bg_pos_pill_active)
+            btnFilterPaid.setTextColor(Color.WHITE)
+            btnFilterUnpaid.setBackgroundResource(R.drawable.bg_pos_pill_inactive)
+            btnFilterUnpaid.setTextColor(Color.parseColor("#64748B"))
         }
     }
 
@@ -168,8 +262,8 @@ class PosListaFragment : Fragment() {
         swipeRefresh.isRefreshing = true
 
         viewLifecycleOwner.lifecycleScope.launch {
-            val utangRes = PosRepository.fetchUtangList(storeId, includeSettled = false)
-            val expensesRes = if (canViewExpenses) {
+            val utangRes = PosRepository.fetchUtangList(storeId, includeSettled = true)
+            val expensesRes = if (canAccessExpenses) {
                 PosRepository.fetchExpenses(storeId)
             } else {
                 Result.success(emptyList())
@@ -179,7 +273,10 @@ class PosListaFragment : Fragment() {
 
             if (utangRes.isSuccess) {
                 allUtang.clear()
-                allUtang.addAll(utangRes.getOrDefault(emptyList()))
+                allUtang.addAll(
+                    utangRes.getOrDefault(emptyList())
+                        .filterNot { it.status.equals("cancelled", ignoreCase = true) }
+                )
                 updateUtangSummary()
                 applyUtangFilter()
             } else {
@@ -190,7 +287,7 @@ class PosListaFragment : Fragment() {
                 ).show()
             }
 
-            if (canViewExpenses && expensesRes.isSuccess) {
+            if (canAccessExpenses && expensesRes.isSuccess) {
                 allExpenses.clear()
                 allExpenses.addAll(expensesRes.getOrDefault(emptyList()))
                 updateExpensesSummary()
@@ -201,24 +298,48 @@ class PosListaFragment : Fragment() {
     }
 
     private fun updateUtangSummary() {
-        val total = allUtang.sumOf { it.balance }
+        val activeAccounts = allUtang.filter {
+            !it.status.equals("settled", ignoreCase = true) && it.balance > 0.0
+        }
+        val total = activeAccounts.sumOf { it.balance }
         tvTotalUtangCollectibles.text = PosRepository.formatPeso(total)
-        val count = allUtang.size
-        tvUtangActiveAccounts.text = "$count ${if (count == 1) "Account" else "Accounts"}"
+        val count = activeAccounts.size
+        tvUtangActiveAccounts.text = "$count Active"
     }
 
     private fun applyUtangFilter() {
+        val byStatus = allUtang.filter { item ->
+            val isPaid = item.status.equals("settled", ignoreCase = true) || item.balance <= 0.0
+            if (showPaidOnly) isPaid else !isPaid
+        }
+
         val filtered = if (searchQuery.isBlank()) {
-            allUtang.toList()
+            byStatus
         } else {
-            allUtang.filter {
+            byStatus.filter {
                 it.customerName.contains(searchQuery, ignoreCase = true) ||
+                    it.recordedByName.contains(searchQuery, ignoreCase = true) ||
                     it.phone.contains(searchQuery, ignoreCase = true) ||
                     (it.note?.contains(searchQuery, ignoreCase = true) == true)
             }
         }
+
         utangAdapter.updateData(filtered)
-        layoutUtangEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        if (filtered.isEmpty()) {
+            layoutUtangEmpty.visibility = View.VISIBLE
+            tvUtangEmptyTitle.text = when {
+                searchQuery.isNotBlank() -> "No matching utang records"
+                showPaidOnly -> "No paid utang records yet"
+                else -> "No unpaid utang accounts"
+            }
+            tvUtangEmptySubtitle.text = when {
+                searchQuery.isNotBlank() -> "Try another name or tap X to clear your search."
+                showPaidOnly -> "Settled utang accounts will appear here."
+                else -> "Customer credit checkouts and manual utang entries appear here."
+            }
+        } else {
+            layoutUtangEmpty.visibility = View.GONE
+        }
     }
 
     private fun updateExpensesSummary() {
@@ -229,27 +350,23 @@ class PosListaFragment : Fragment() {
             .filter { PosRepository.isSameLocalMonth(it.rawExpenseDate) }
             .sumOf { it.amount }
         tvExpensesTodayAmount.text = PosRepository.formatPeso(todayTotal)
-        tvExpensesMonthAmount.text = "Month: ${PosRepository.formatPeso(monthTotal)}"
+        tvExpensesMonthAmount.text = "This Month: ${PosRepository.formatPeso(monthTotal)}"
     }
 
     private fun showUtangSection() {
         btnSegUtang.setBackgroundResource(R.drawable.bg_pos_pill_active)
-        btnSegUtang.setTextColor(ContextCompat.getColor(requireContext(), android.R.color.white))
-
+        btnSegUtang.setTextColor(Color.WHITE)
         btnSegExpenses.setBackgroundResource(R.drawable.bg_pos_pill_inactive)
         btnSegExpenses.setTextColor(Color.parseColor("#64748B"))
-
         sectionUtang.visibility = View.VISIBLE
         sectionExpenses.visibility = View.GONE
     }
 
     private fun showExpensesSection() {
         btnSegExpenses.setBackgroundResource(R.drawable.bg_pos_pill_active)
-        btnSegExpenses.setTextColor(ContextCompat.getColor(requireContext(), android.R.color.white))
-
+        btnSegExpenses.setTextColor(Color.WHITE)
         btnSegUtang.setBackgroundResource(R.drawable.bg_pos_pill_inactive)
         btnSegUtang.setTextColor(Color.parseColor("#64748B"))
-
         sectionUtang.visibility = View.GONE
         sectionExpenses.visibility = View.VISIBLE
     }
@@ -265,6 +382,12 @@ class PosListaFragment : Fragment() {
             LinearLayout.LayoutParams.WRAP_CONTENT
         )
 
+        val btnTypeCustomer = view.findViewById<AppCompatButton>(R.id.btnUtangTypeCustomer)
+        val btnTypeSelf = view.findViewById<AppCompatButton>(R.id.btnUtangTypeSelf)
+        val layoutSelfNotice = view.findViewById<View>(R.id.layoutSelfUtangNotice)
+        val tvSelfBorrower = view.findViewById<TextView>(R.id.tvSelfUtangBorrowerName)
+        val sectionCustomerFields = view.findViewById<View>(R.id.sectionCustomerUtangFields)
+
         val tvSukiLabel = view.findViewById<TextView>(R.id.tvAddUtangSukiLabel)
         val hsvSukis = view.findViewById<HorizontalScrollView>(R.id.hsvAddUtangSukis)
         val llSukiChips = view.findViewById<LinearLayout>(R.id.llAddUtangSukiChips)
@@ -276,8 +399,40 @@ class PosListaFragment : Fragment() {
         val btnCancel = view.findViewById<AppCompatButton>(R.id.btnCancelAddUtang)
         val btnSave = view.findViewById<AppCompatButton>(R.id.btnSaveAddUtang)
 
+        val myDisplayName = SupabaseAuthService.getDisplayNameImmediate().ifBlank { "My Account" }
+        tvSelfBorrower.text = "Borrower: $myDisplayName (Staff Utang)"
+
+        var isSelfUtang = false
         var selectedSukiUid: String? = null
         var isSuki = false
+
+        fun updateTypeToggle() {
+            if (!isSelfUtang) {
+                btnTypeCustomer.setBackgroundResource(R.drawable.bg_pos_pill_active)
+                btnTypeCustomer.setTextColor(Color.WHITE)
+                btnTypeSelf.setBackgroundResource(R.drawable.bg_pos_pill_inactive)
+                btnTypeSelf.setTextColor(Color.parseColor("#64748B"))
+                layoutSelfNotice.visibility = View.GONE
+                sectionCustomerFields.visibility = View.VISIBLE
+            } else {
+                btnTypeSelf.setBackgroundResource(R.drawable.bg_pos_pill_active)
+                btnTypeSelf.setTextColor(Color.WHITE)
+                btnTypeCustomer.setBackgroundResource(R.drawable.bg_pos_pill_inactive)
+                btnTypeCustomer.setTextColor(Color.parseColor("#64748B"))
+                layoutSelfNotice.visibility = View.VISIBLE
+                sectionCustomerFields.visibility = View.GONE
+            }
+        }
+
+        btnTypeCustomer.setOnClickListener {
+            isSelfUtang = false
+            updateTypeToggle()
+        }
+        btnTypeSelf.setOnClickListener {
+            isSelfUtang = true
+            updateTypeToggle()
+        }
+        updateTypeToggle()
 
         viewLifecycleOwner.lifecycleScope.launch {
             val sukis = PosRepository.fetchStoreSukis(storeId).getOrNull().orEmpty()
@@ -313,12 +468,12 @@ class PosListaFragment : Fragment() {
         btnCancel.setOnClickListener { dialog.dismiss() }
 
         btnSave.setOnClickListener {
-            val name = etName.text.toString().trim()
-            val phone = etPhone.text.toString().trim()
+            val name = if (isSelfUtang) myDisplayName else etName.text.toString().trim()
+            val phone = if (isSelfUtang) "" else etPhone.text.toString().trim()
             val amount = etAmount.text.toString().toDoubleOrNull() ?: 0.0
             val note = etNote.text.toString().trim()
 
-            if (name.isBlank()) {
+            if (!isSelfUtang && name.isBlank()) {
                 etName.error = "Customer name is required"
                 etName.requestFocus()
                 return@setOnClickListener
@@ -337,10 +492,11 @@ class PosListaFragment : Fragment() {
                     storeId = storeId,
                     customerName = name,
                     customerPhone = phone.takeIf { it.isNotBlank() },
-                    customerUserId = selectedSukiUid,
-                    isSuki = isSuki,
+                    customerUserId = if (isSelfUtang) null else selectedSukiUid,
+                    isSuki = if (isSelfUtang) false else isSuki,
                     amount = amount,
-                    note = note.takeIf { it.isNotBlank() }
+                    note = note.takeIf { it.isNotBlank() },
+                    isSelfUtang = isSelfUtang
                 )
                 if (!isAdded) return@launch
                 if (res.isSuccess) {
@@ -367,6 +523,7 @@ class PosListaFragment : Fragment() {
     }
 
     private fun showSettleUtangDialog(item: PosUtangItem) {
+        if (!canSettleUtang(item)) return
         val dialog = Dialog(requireContext())
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val view = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_pos_settle_utang, null)
@@ -430,7 +587,6 @@ class PosListaFragment : Fragment() {
             etAmount.setText(String.format(Locale.US, "%.2f", minOf(500.0, item.balance)))
         }
 
-        // Load previous partial payments asynchronously
         viewLifecycleOwner.lifecycleScope.launch {
             val history = PosRepository.fetchUtangPayments(item.id).getOrNull().orEmpty()
             if (history.isNotEmpty() && dialog.isShowing) {
@@ -442,9 +598,10 @@ class PosListaFragment : Fragment() {
                         orientation = LinearLayout.HORIZONTAL
                         setPadding(0, (3 * dp).toInt(), 0, (3 * dp).toInt())
                     }
+                    val collector = if (pay.recordedByName.isNotBlank()) " by ${pay.recordedByName}" else ""
                     val tvLeft = TextView(requireContext()).apply {
                         layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-                        text = "${PosRepository.formatPaymentMethodLabel(pay.paymentMethod)} - ${pay.createdAt}"
+                        text = "${PosRepository.formatPaymentMethodLabel(pay.paymentMethod)}$collector - ${pay.createdAt}"
                         setTextColor(Color.parseColor("#64748B"))
                         textSize = 11f
                     }
@@ -487,7 +644,7 @@ class PosListaFragment : Fragment() {
                     val remaining = res.getOrDefault(0.0)
                     dialog.dismiss()
                     val msg = if (remaining <= 0.0) {
-                        "Utang fully paid!"
+                        "Utang fully paid."
                     } else {
                         "Paid. ${PosRepository.formatPeso(remaining)} left."
                     }
@@ -509,6 +666,7 @@ class PosListaFragment : Fragment() {
     }
 
     private fun showAddExpenseDialog() {
+        if (!canAccessExpenses) return
         val dialog = Dialog(requireContext())
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val view = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_pos_add_expense, null)
@@ -602,7 +760,7 @@ class PosListaFragment : Fragment() {
     }
 
     private fun confirmDeleteExpense(item: PosExpenseItem) {
-        if (!canViewExpenses) return
+        if (!isOwner) return
         ReusableDialogHelper.showCustomDialog(
             context = requireContext(),
             title = "Delete Expense",

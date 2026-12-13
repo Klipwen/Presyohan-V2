@@ -88,8 +88,10 @@ object DrawerHelper {
             drawerLayout.closeDrawers()
         }
 
-        // Store dropdown logic
+        // Store dual-action row: Left navigates to StoreActivity, Right expands store dropdown
         val yourStoresBtn = root.findViewById<View>(R.id.drawerItemYourStores)
+        val storesNavigateArea = root.findViewById<View>(R.id.drawerStoresNavigateArea)
+        val storesExpandBtn = root.findViewById<View>(R.id.drawerStoresExpandBtn)
         val storesListContainer = root.findViewById<LinearLayout>(R.id.drawerStoresListContainer)
         val chevron = root.findViewById<ImageView>(R.id.drawerYourStoresChevron)
         val yourStoresDivider = root.findViewById<View>(R.id.drawerYourStoresDivider)
@@ -99,16 +101,28 @@ object DrawerHelper {
             storesListContainer.visibility = View.GONE
             yourStoresDivider?.visibility = View.GONE
         } else {
+            storesNavigateArea?.setOnClickListener {
+                drawerLayout.closeDrawers()
+                val intent = Intent(activity, StoreActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra("from_home", true)
+                }
+                activity.startActivity(intent)
+            }
+
             var isExpanded = false
-            yourStoresBtn.setOnClickListener {
+            val expandTarget = storesExpandBtn ?: chevron
+            expandTarget.setOnClickListener {
                 isExpanded = !isExpanded
+                chevron.animate()
+                    .rotation(if (isExpanded) 180f else 0f)
+                    .setDuration(180L)
+                    .start()
                 if (isExpanded) {
                     storesListContainer.visibility = View.VISIBLE
-                    chevron.rotation = 180f
                     loadDrawerStores(activity, storesListContainer, drawerLayout)
                 } else {
                     storesListContainer.visibility = View.GONE
-                    chevron.rotation = 0f
                 }
             }
         }
@@ -227,12 +241,21 @@ object DrawerHelper {
 
                         storeView.setOnClickListener {
                             drawerLayout.closeDrawers()
-                            val intent = Intent(activity, HomeActivity::class.java).apply {
-                                putExtra("storeId", row.store_id)
-                                putExtra("storeName", row.name)
-                                addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                            activity.lifecycleScope.launch {
+                                val modeState = PosRepository.fetchStoreModeState(row.store_id)
+                                val openPos = modeState != null &&
+                                    modeState.first &&
+                                    modeState.second.equals("pos", ignoreCase = true)
+                                val targetCls = if (openPos) PosHomeActivity::class.java else HomeActivity::class.java
+                                val intent = Intent(activity, targetCls).apply {
+                                    putExtra("storeId", row.store_id)
+                                    putExtra("storeName", row.name)
+                                    putExtra("branchName", row.branch ?: "")
+                                    putExtra("userRole", row.role)
+                                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                activity.startActivity(intent)
                             }
-                            activity.startActivity(intent)
                         }
 
                         container.addView(storeView)

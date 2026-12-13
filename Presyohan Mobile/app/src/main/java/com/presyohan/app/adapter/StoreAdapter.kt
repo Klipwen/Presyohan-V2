@@ -20,7 +20,8 @@ data class Store(
     val role: String = "",
     val ownersCount: Int = 1,
     val isPublic: Boolean = false,
-    val isPosUpgraded: Boolean = false
+    val isPosUpgraded: Boolean = false,
+    val activeStoreMode: String = "pos"
 )
 
 class StoreAdapter(

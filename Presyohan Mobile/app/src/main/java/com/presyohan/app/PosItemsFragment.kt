@@ -2,6 +2,7 @@ package com.presyohan.app
 
 import android.app.Dialog
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -37,7 +38,10 @@ class PosItemsFragment : Fragment() {
     private var storeId: String = ""
     private var storeName: String = "Store"
     private var branchName: String? = null
-    private var canManageItems: Boolean = true
+    private var userRole: String = "employee"
+    private var canManageItems: Boolean = false
+    private var inventoryEnabled: Boolean = false
+    private var defaultLowStockThreshold: Int = 10
 
     private lateinit var layoutSearchModeBar: View
     private lateinit var btnExitSearchMode: ImageView
@@ -85,14 +89,14 @@ class PosItemsFragment : Fragment() {
             storeId: String?,
             storeName: String?,
             branchName: String? = null,
-            canManageItems: Boolean = true
+            userRole: String = "employee"
         ): PosItemsFragment {
             return PosItemsFragment().apply {
                 arguments = Bundle().apply {
                     putString("storeId", storeId ?: "")
                     putString("storeName", storeName ?: "Store")
                     putString("branchName", branchName)
-                    putBoolean("canManageItems", canManageItems)
+                    putString("userRole", userRole.lowercase(Locale.US).trim())
                 }
             }
         }
@@ -104,7 +108,8 @@ class PosItemsFragment : Fragment() {
             storeId = it.getString("storeId") ?: ""
             storeName = it.getString("storeName") ?: "Store"
             branchName = it.getString("branchName")
-            canManageItems = it.getBoolean("canManageItems", true)
+            userRole = it.getString("userRole")?.lowercase(Locale.US)?.trim() ?: "employee"
+            canManageItems = userRole == "owner" || userRole == "manager"
         }
     }
 
@@ -132,12 +137,19 @@ class PosItemsFragment : Fragment() {
 
     fun isInSearchMode(): Boolean = isSearchMode
 
-    fun updateManagePermission(allowed: Boolean) {
-        canManageItems = allowed
+    fun updateResolvedRole(resolvedRole: String) {
+        userRole = resolvedRole.lowercase(Locale.US).trim()
+        canManageItems = userRole == "owner" || userRole == "manager"
         if (::btnPosAddFab.isInitialized) {
             btnPosAddFab.visibility = if (canManageItems && !isSearchMode) View.VISIBLE else View.GONE
         }
+        if (::adapter.isInitialized) {
+            adapter.setCanManageItems(canManageItems)
+        }
     }
+
+    private val isOwnerRole: Boolean
+        get() = userRole.equals("owner", ignoreCase = true)
 
     private fun initViews(view: View) {
         layoutSearchModeBar = view.findViewById(R.id.layoutSearchModeBar)
@@ -174,8 +186,11 @@ class PosItemsFragment : Fragment() {
         btnPosAddFab = view.findViewById(R.id.btnPosAddFab)
         btnPosSearchFab = view.findViewById(R.id.btnPosSearchFab)
 
-        val hostAllowsManage = (activity as? PosHomeActivity)?.canViewFinancials ?: canManageItems
-        canManageItems = canManageItems && hostAllowsManage
+        val hostAct = activity as? PosHomeActivity
+        val hostRole = hostAct?.userRole ?: userRole
+        userRole = hostRole.lowercase(Locale.US).trim()
+        canManageItems = userRole == "owner" || userRole == "manager"
+        inventoryEnabled = hostAct?.isInventoryTrackingEnabled ?: false
         btnPosAddFab.visibility = if (canManageItems) View.VISIBLE else View.GONE
 
         swipeRefresh.setColorSchemeColors(
@@ -187,11 +202,15 @@ class PosItemsFragment : Fragment() {
         rvPosProducts.layoutManager = LinearLayoutManager(requireContext())
         adapter = PosItemsAdapter(
             items = emptyList(),
+            canManageItems = canManageItems,
+            inventoryEnabled = inventoryEnabled,
             getCartQuantity = { productId ->
                 PosCartManager.getQuantityForProduct(requireContext(), storeId, productId)
             },
             onAddToCartClick = { item -> addItemToBasket(item) },
             onRemoveFromCartClick = { item -> removeItemFromBasket(item) },
+            onEditQuantityClick = { item, currentQty -> showDirectQuantityDialog(item, currentQty) },
+            onEditItemClick = { item -> openEditItemDialog(item) },
             onRestockClick = { item -> showRestockDialog(item) }
         )
         rvPosProducts.adapter = adapter
@@ -219,13 +238,18 @@ class PosItemsFragment : Fragment() {
 
         // Add Item FAB (Owners & Managers Only)
         btnPosAddFab.setOnClickListener {
+            if (!canManageItems) return@setOnClickListener
             val hostActivity = activity as? AppCompatActivity ?: return@setOnClickListener
-            AddEditItemDialogHelper.showPosAddItemDialog(
+            AddEditItemDialogHelper.showPosAddOrEditItemDialog(
                 activity = hostActivity,
                 storeId = storeId,
                 storeName = storeName,
                 branchName = branchName,
                 defaultCategory = selectedCategory.takeIf { !it.equals("ALL", ignoreCase = true) },
+                existingItem = null,
+                defaultLowStockThreshold = defaultLowStockThreshold,
+                canDelete = false,
+                inventoryEnabled = inventoryEnabled,
                 onComplete = { loadProducts() }
             )
         }
@@ -237,24 +261,22 @@ class PosItemsFragment : Fragment() {
     }
 
     private fun enterSearchMode() {
+        if (isSearchMode) return
         isSearchMode = true
         searchQuery = ""
         etPosSearchQuery.setText("")
         btnClearPosSearch.visibility = View.GONE
-
-        rvPosCategoryTabs.visibility = View.GONE
-        layoutDualFabs.visibility = View.GONE
-        layoutSearchModeBar.visibility = View.VISIBLE
         swipeRefresh.isEnabled = false
 
         // Clear the screen until the user starts typing a query
         applySearchModeFilter()
 
-        etPosSearchQuery.requestFocus()
-        etPosSearchQuery.post {
-            val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-            imm?.showSoftInput(etPosSearchQuery, InputMethodManager.SHOW_IMPLICIT)
-        }
+        PosSearchTransitionHelper.openSearch(
+            searchBar = layoutSearchModeBar,
+            searchInput = etPosSearchQuery,
+            viewsToHide = listOf(rvPosCategoryTabs),
+            fabContainer = layoutDualFabs
+        )
     }
 
     fun exitSearchMode() {
@@ -262,18 +284,24 @@ class PosItemsFragment : Fragment() {
         isSearchMode = false
         searchQuery = ""
         etPosSearchQuery.setText("")
-        etPosSearchQuery.clearFocus()
-
-        val imm = context?.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
-        imm?.hideSoftInputFromWindow(etPosSearchQuery.windowToken, 0)
-
-        layoutSearchModeBar.visibility = View.GONE
-        rvPosCategoryTabs.visibility = View.VISIBLE
-        layoutDualFabs.visibility = View.VISIBLE
-        btnPosAddFab.visibility = if (canManageItems) View.VISIBLE else View.GONE
         swipeRefresh.isEnabled = true
 
+        btnPosAddFab.visibility = if (canManageItems) View.VISIBLE else View.GONE
+        PosSearchTransitionHelper.exitSearch(
+            searchBar = layoutSearchModeBar,
+            searchInput = etPosSearchQuery,
+            viewsToShow = listOf(rvPosCategoryTabs),
+            fabContainer = layoutDualFabs
+        )
+
         applyFilters()
+    }
+
+    fun updateInventoryTrackingEnabled(enabled: Boolean) {
+        inventoryEnabled = enabled
+        if (::adapter.isInitialized) {
+            adapter.setInventoryEnabled(enabled)
+        }
     }
 
     fun loadProducts() {
@@ -281,6 +309,12 @@ class PosItemsFragment : Fragment() {
         swipeRefresh.isRefreshing = true
 
         viewLifecycleOwner.lifecycleScope.launch {
+            inventoryEnabled = PosRepository.fetchStoreInventoryEnabled(storeId)
+            (activity as? PosHomeActivity)?.updateInventoryTrackingEnabled(inventoryEnabled)
+            if (::adapter.isInitialized) {
+                adapter.setInventoryEnabled(inventoryEnabled)
+            }
+            defaultLowStockThreshold = PosRepository.fetchStoreDefaultLowStock(storeId)
             val result = PosRepository.fetchStoreProducts(storeId)
             if (!isAdded) return@launch
             swipeRefresh.isRefreshing = false
@@ -303,7 +337,7 @@ class PosItemsFragment : Fragment() {
     }
 
     private fun addItemToBasket(item: PosProductItem) {
-        if (item.stockCurrent <= 0) {
+        if (inventoryEnabled && item.stockCurrent <= 0) {
             Toast.makeText(
                 requireContext(),
                 "Added to basket (0 stock).",
@@ -317,6 +351,45 @@ class PosItemsFragment : Fragment() {
         val currentQty = PosCartManager.getQuantityForProduct(requireContext(), storeId, item.id)
         if (currentQty <= 0) return
         PosCartManager.setQuantity(requireContext(), storeId, item.id, item.name, currentQty - 1)
+    }
+
+    private fun showDirectQuantityDialog(item: PosProductItem, currentQty: Int) {
+        PosQuantityDialogHelper.show(
+            context = requireContext(),
+            itemName = item.name,
+            currentQty = currentQty,
+            availableStock = if (inventoryEnabled) item.stockCurrent else null
+        ) { typedQty ->
+            if (typedQty <= 0) {
+                PosCartManager.removeLine(requireContext(), storeId, item.id, item.name)
+            } else {
+                if (inventoryEnabled && item.stockCurrent <= 0) {
+                    Toast.makeText(requireContext(), "Updated quantity (0 stock).", Toast.LENGTH_SHORT).show()
+                }
+                val existing = PosCartManager.getQuantityForProduct(requireContext(), storeId, item.id)
+                if (existing <= 0) {
+                    PosCartManager.addProduct(requireContext(), storeId, item, typedQty)
+                } else {
+                    PosCartManager.setQuantity(requireContext(), storeId, item.id, item.name, typedQty)
+                }
+            }
+        }
+    }
+
+    private fun openEditItemDialog(item: PosProductItem) {
+        if (!canManageItems) return
+        val hostActivity = activity as? AppCompatActivity ?: return
+        AddEditItemDialogHelper.showPosAddOrEditItemDialog(
+            activity = hostActivity,
+            storeId = storeId,
+            storeName = storeName,
+            branchName = branchName,
+            existingItem = item,
+            defaultLowStockThreshold = defaultLowStockThreshold,
+            canDelete = isOwnerRole,
+            inventoryEnabled = inventoryEnabled,
+            onComplete = { loadProducts() }
+        )
     }
 
     private fun updateCartBar() {
@@ -391,6 +464,7 @@ class PosItemsFragment : Fragment() {
             branchName = branchName,
             initialItems = lines,
             clearCartOnComplete = true,
+            inventoryEnabled = inventoryEnabled,
             onOrderCompleted = { loadProducts() }
         )
     }
@@ -478,6 +552,7 @@ class PosItemsFragment : Fragment() {
     }
 
     private fun showRestockDialog(item: PosProductItem) {
+        if (!canManageItems || !inventoryEnabled) return
         val dialog = Dialog(requireContext())
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
         val view = LayoutInflater.from(requireContext()).inflate(R.layout.dialog_pos_restock, null)
@@ -496,6 +571,19 @@ class PosItemsFragment : Fragment() {
         val btnClose = view.findViewById<ImageView>(R.id.btnCloseRestock)
         val btnCancel = view.findViewById<AppCompatButton>(R.id.btnCancelRestock)
         val btnSave = view.findViewById<AppCompatButton>(R.id.btnSaveRestock)
+        val btnOpenFastRestock = view.findViewById<TextView>(R.id.btnOpenFastRestockFromDialog)
+        btnOpenFastRestock.visibility = View.VISIBLE
+        btnOpenFastRestock.setOnClickListener {
+            dialog.dismiss()
+            startActivity(Intent(requireContext(), PosManageItemsActivity::class.java).apply {
+                putExtra("storeId", storeId)
+                putExtra("storeName", storeName)
+                putExtra("branchName", branchName)
+                putExtra("userRole", userRole)
+                putExtra("startInFastRestock", true)
+                putExtra("inventoryEnabled", inventoryEnabled)
+            })
+        }
 
         val unitSuffix = if (item.unit.isNotBlank()) " (${item.unit})" else ""
         tvProductName.text = "${item.name}$unitSuffix"

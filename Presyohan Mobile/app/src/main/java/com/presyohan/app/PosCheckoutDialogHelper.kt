@@ -37,6 +37,7 @@ object PosCheckoutDialogHelper {
         pendingOrderNumber: String? = null,
         prefillCustomerName: String? = null,
         clearCartOnComplete: Boolean = false,
+        inventoryEnabled: Boolean = false,
         onOrderCompleted: (PosCompletedReceipt) -> Unit
     ) {
         if (initialItems.isEmpty()) {
@@ -186,7 +187,42 @@ object PosCheckoutDialogHelper {
                     setTextColor(Color.parseColor("#023047"))
                     textSize = 13f
                     setTypeface(null, Typeface.BOLD)
-                    layoutParams = LinearLayout.LayoutParams((30 * dp).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
+                    setBackgroundResource(R.drawable.bg_pos_product_card)
+                    setPadding((6 * dp).toInt(), (4 * dp).toInt(), (6 * dp).toInt(), (4 * dp).toInt())
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        (28 * dp).toInt()
+                    ).apply {
+                        minWidth = (36 * dp).toInt()
+                        marginStart = (4 * dp).toInt()
+                        marginEnd = (4 * dp).toInt()
+                    }
+                    setOnClickListener {
+                        if (isSubmitting) return@setOnClickListener
+                        PosQuantityDialogHelper.show(
+                            context = context,
+                            itemName = line.productName,
+                            currentQty = line.quantity,
+                            availableStock = if (inventoryEnabled && line.availableStock > 0) line.availableStock else null
+                        ) { typedQty ->
+                            if (typedQty <= 0) {
+                                workingLines.removeAt(idx)
+                                if (clearCartOnComplete) {
+                                    PosCartManager.removeLine(context, storeId, line.productId, line.productName)
+                                }
+                                if (workingLines.isEmpty()) {
+                                    dialog.dismiss()
+                                    return@show
+                                }
+                            } else {
+                                workingLines[idx] = line.copy(quantity = typedQty)
+                                if (clearCartOnComplete) {
+                                    PosCartManager.setQuantity(context, storeId, line.productId, line.productName, typedQty)
+                                }
+                            }
+                            renderOrderLines(updateDefaultTender = false)
+                        }
+                    }
                 }
 
                 val btnPlus = TextView(context).apply {

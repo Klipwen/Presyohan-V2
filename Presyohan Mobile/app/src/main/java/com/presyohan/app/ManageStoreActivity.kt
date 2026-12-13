@@ -77,7 +77,8 @@ class ManageStoreActivity : AppCompatActivity() {
     private lateinit var toolImport: LinearLayout
     private lateinit var toolConvert: LinearLayout
     private lateinit var toolCopy: LinearLayout
-    private var btnUpgradeStoreSettings: View? = null
+    private var btnUpgradeStoreSettings: AppCompatButton? = null
+    private var isStorePosUpgraded: Boolean = false
     private lateinit var toolAddStaff: LinearLayout
     private lateinit var toolEditStore: LinearLayout
     private lateinit var toolDeleteStore: LinearLayout
@@ -114,6 +115,7 @@ class ManageStoreActivity : AppCompatActivity() {
     private var displayId: String? = null
     private var currentUserRole: String = "employee"
     private var isStatsExpanded = false
+    private var autoOpenConvertPending = false
 
     private var lastExportFilenamePending: String? = null
     private val requestNotifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -139,7 +141,9 @@ class ManageStoreActivity : AppCompatActivity() {
         val paste_code_expires_at: String? = null,
         val invite_code: String? = null,
         val invite_code_created_at: String? = null,
-        val display_id: String? = null
+        val display_id: String? = null,
+        val is_pos_upgraded: Boolean = false,
+        val active_store_mode: String = "pos"
     )
 
     @Serializable
@@ -195,6 +199,7 @@ class ManageStoreActivity : AppCompatActivity() {
         loadingOverlay = LoadingOverlayHelper.attach(this)
 
         storeId = intent.getStringExtra("storeId")
+        autoOpenConvertPending = intent.getBooleanExtra("autoOpenConvert", false)
         if (storeId.isNullOrBlank()) {
             Toast.makeText(this, "No store ID provided.", Toast.LENGTH_LONG).show()
             finish()
@@ -233,15 +238,46 @@ class ManageStoreActivity : AppCompatActivity() {
         btnUpgradeStoreSettings = findViewById(R.id.btnUpgradeStoreSettings)
         btnUpgradeStoreSettings?.setOnClickListener {
             val sId = storeId ?: return@setOnClickListener
-            PosUpgradeStoreDialogHelper.openUpgradeStoreFlow(
-                activity = this@ManageStoreActivity,
-                scope = lifecycleScope,
-                storeId = sId,
-                storeName = storeName ?: "Store",
-                branchName = branchName,
-                userRole = currentUserRole,
-                openSlotManagerEvenIfUpgraded = true
-            )
+            if (isStorePosUpgraded) {
+                ReusableDialogHelper.showCustomDialog(
+                    context = this@ManageStoreActivity,
+                    title = "Switch to POS Mode",
+                    message = "Switch \"${storeName ?: "this store"}\" back to POS Mode? All managers and sales staff will also return to POS Mode.",
+                    positiveButtonText = "Switch",
+                    positiveAction = {
+                        lifecycleScope.launch {
+                            val res = PosRepository.setStoreActiveMode(sId, "pos")
+                            if (res.isSuccess) {
+                                PosUpgradeStoreDialogHelper.launchPosHome(
+                                    activity = this@ManageStoreActivity,
+                                    storeId = sId,
+                                    storeName = storeName ?: "Store",
+                                    branchName = branchName,
+                                    userRole = currentUserRole
+                                )
+                                finish()
+                            } else {
+                                Toast.makeText(
+                                    this@ManageStoreActivity,
+                                    UiErrorFormatter.toUserMessage(res.exceptionOrNull(), "Could not switch to POS Mode."),
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    },
+                    negativeButtonText = "Cancel"
+                )
+            } else {
+                PosUpgradeStoreDialogHelper.openUpgradeStoreFlow(
+                    activity = this@ManageStoreActivity,
+                    scope = lifecycleScope,
+                    storeId = sId,
+                    storeName = storeName ?: "Store",
+                    branchName = branchName,
+                    userRole = currentUserRole,
+                    openSlotManagerEvenIfUpgraded = true
+                )
+            }
         }
         toolAddStaff = findViewById(R.id.toolAddStaff)
         toolEditStore = findViewById(R.id.toolEditStore)
@@ -351,23 +387,16 @@ class ManageStoreActivity : AppCompatActivity() {
             }
         }
 
-        // Tool Action: Add Staff
+        // Tool Action: Add Staff (Reuses shared InviteStaffDialogHelper)
         toolAddStaff.setOnClickListener {
             val sId = storeId ?: return@setOnClickListener
-            lifecycleScope.launch {
-                val tierInfo = SubscriptionManager.fetchStoreSubscriptionTier(sId)
-                val members = try {
-                    SupabaseProvider.client.postgrest.rpc(
-                        "get_store_members",
-                        buildJsonObject { put("p_store_id", sId) }
-                    ).decodeList<StoreMemberUser>()
-                } catch (_: Exception) { emptyList() }
-                if (members.size >= tierInfo.membersPerStoreLimit) {
-                    SubscriptionManager.showCapacityReachedDialog(this@ManageStoreActivity, "Staff", tierInfo.membersPerStoreLimit)
-                } else {
-                    showInviteStaffWithCode()
-                }
-            }
+            InviteStaffDialogHelper.openWithQuotaCheck(
+                activity = this@ManageStoreActivity,
+                storeId = sId,
+                isPosStore = isStorePosUpgraded,
+                onCodeUpdated = { codeLabel -> tvStatJoinCode.text = codeLabel },
+                onDismissed = { refreshStoreStatsQuietly() }
+            )
         }
 
         // Tool Action: Edit Store
@@ -531,6 +560,23 @@ class ManageStoreActivity : AppCompatActivity() {
                 storeName = store.name
                     branchName = store.branch
                     storeType = store.type
+                    isStorePosUpgraded = store.is_pos_upgraded
+
+                    if (isStorePosUpgraded) {
+                        btnUpgradeStoreSettings?.apply {
+                            text = "Switch to POS Mode"
+                            isAllCaps = false
+                            setBackgroundResource(R.drawable.bg_btn_teal_outline)
+                            setTextColor(ContextCompat.getColor(this@ManageStoreActivity, R.color.presyo_teal))
+                        }
+                    } else {
+                        btnUpgradeStoreSettings?.apply {
+                            text = "Upgrade Store"
+                            isAllCaps = false
+                            setBackgroundResource(R.drawable.bg_button_upgrade_store)
+                            setTextColor(ContextCompat.getColor(this@ManageStoreActivity, R.color.presyo_orange))
+                        }
+                    }
 
                     tvStoreName.text = store.name
                     tvStoreBranch.text = store.branch ?: "Main Branch"
@@ -699,6 +745,10 @@ class ManageStoreActivity : AppCompatActivity() {
                     shimmerStoreSettings.stopShimmer()
                     shimmerStoreSettings.visibility = View.GONE
                     layoutStoreCardInner.visibility = View.VISIBLE
+                }
+                if (autoOpenConvertPending && currentUserRole.equals("owner", ignoreCase = true)) {
+                    autoOpenConvertPending = false
+                    exportPricelistToExcel()
                 }
             }
         }

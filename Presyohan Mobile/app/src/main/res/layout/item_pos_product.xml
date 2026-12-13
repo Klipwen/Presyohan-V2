@@ -111,14 +111,17 @@
             <TextView
                 android:id="@+id/tvCartQty"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minWidth="24dp"
+                android:layout_height="match_parent"
+                android:minWidth="34dp"
                 android:gravity="center"
-                android:paddingHorizontal="2dp"
+                android:paddingHorizontal="6dp"
                 android:text="1"
                 android:textColor="@color/presyo_darkblue"
                 android:textSize="14sp"
-                android:textStyle="bold" />
+                android:textStyle="bold"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?attr/selectableItemBackground" />
 
             <TextView
                 android:id="@+id/btnCartPlus"
@@ -179,6 +182,21 @@
                 android:layout_width="0dp"
                 android:layout_height="1dp"
                 android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/btnQuickEdit"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Edit"
+                android:textColor="@color/presyo_darkblue"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:layout_marginEnd="6dp"
+                android:clickable="true"
+                android:focusable="true"
+                android:background="?attr/selectableItemBackground" />
 
             <TextView
                 android:id="@+id/btnQuickRestock"

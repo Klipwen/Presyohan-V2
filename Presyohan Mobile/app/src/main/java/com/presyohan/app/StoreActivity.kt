@@ -216,7 +216,8 @@ class StoreActivity : AppCompatActivity() {
             stores = emptyList(),
             storeRoles = emptyMap(),
             onStoreClick = { store ->
-                val targetActivity = if (store.isPosUpgraded) {
+                val openPos = store.isPosUpgraded && store.activeStoreMode.equals("pos", ignoreCase = true)
+                val targetActivity = if (openPos) {
                     PosHomeActivity::class.java
                 } else {
                     HomeActivity::class.java
@@ -913,12 +914,16 @@ class StoreActivity : AppCompatActivity() {
                 data class StoreVisibilityLite(
                     val id: String,
                     val is_public: Boolean = false,
-                    val is_pos_upgraded: Boolean = false
+                    val is_pos_upgraded: Boolean = false,
+                    val active_store_mode: String = "pos",
+                    val subscription_tier: String = "free",
+                    val subscription_expires_at: String? = null
                 )
                 
                 val storeIds = rows.map { it.store_id }
                 val publicVisibilityMap = mutableMapOf<String, Boolean>()
                 val posUpgradedMap = mutableMapOf<String, Boolean>()
+                val activeModeMap = mutableMapOf<String, String>()
                 try {
                     if (storeIds.isNotEmpty()) {
                         val visibilityRows = client.postgrest["stores"]
@@ -928,8 +933,23 @@ class StoreActivity : AppCompatActivity() {
                                 }
                             }.decodeList<StoreVisibilityLite>()
                         visibilityRows.forEach {
+                            val isExpired = it.subscription_tier.lowercase() != "free" &&
+                                !it.subscription_expires_at.isNullOrBlank() &&
+                                SubscriptionManager.calculateSubscriptionDetails(
+                                    it.subscription_tier,
+                                    it.subscription_expires_at,
+                                    false
+                                ).isExpired
+                            val effectivePos = it.is_pos_upgraded && !isExpired
                             publicVisibilityMap[it.id] = it.is_public
-                            posUpgradedMap[it.id] = it.is_pos_upgraded
+                            posUpgradedMap[it.id] = effectivePos
+                            activeModeMap[it.id] = if (effectivePos) it.active_store_mode.ifBlank { "pos" } else "standard"
+                            if (it.is_pos_upgraded && isExpired) {
+                                // Trigger server-side reconciliation quietly even if store creator hasn't opened app
+                                lifecycleScope.launch {
+                                    PosRepository.fetchStoreModeState(it.id)
+                                }
+                            }
                         }
                     }
                 } catch (e: Exception) {
@@ -940,7 +960,8 @@ class StoreActivity : AppCompatActivity() {
                     val oCount = ownersMap[r.store_id] ?: 1
                     val isPub = publicVisibilityMap[r.store_id] ?: r.is_public
                     val isPos = posUpgradedMap[r.store_id] ?: false
-                    Store(r.store_id, r.name, r.branch ?: "", r.type ?: "", r.member_count, r.role, oCount, isPub, isPos)
+                    val mode = activeModeMap[r.store_id] ?: "pos"
+                    Store(r.store_id, r.name, r.branch ?: "", r.type ?: "", r.member_count, r.role, oCount, isPub, isPos, mode)
                 }
                 storeRolesMap = roles
 

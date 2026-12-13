@@ -1,137 +1,166 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.constraintlayout.widget.ConstraintLayout
+<androidx.drawerlayout.widget.DrawerLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/drawerLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#F4F6F9"
     android:fitsSystemWindows="true">
 
-    <!-- Top Fixed App Header -->
-    <LinearLayout
-        android:id="@+id/headerContainer"
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_header_rect_white"
-        android:elevation="4dp"
-        android:orientation="vertical"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent">
+        android:layout_height="match_parent"
+        android:background="#F4F6F9">
 
-        <!-- Logo & Action Header Row -->
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/headerPresyohan"
+        <!-- Top Fixed App Header (Real Hamburger Drawer, Live Notifications Dot, Live Profile Avatar) -->
+        <LinearLayout
+            android:id="@+id/headerContainer"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:paddingHorizontal="16dp"
-            android:paddingVertical="10dp">
+            android:background="@drawable/bg_header_rect_white"
+            android:elevation="4dp"
+            android:orientation="vertical"
+            app:layout_constraintTop_toTopOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent">
 
-            <!-- Hamburger Menu -->
-            <ImageView
-                android:id="@+id/btnMenu"
-                android:layout_width="30dp"
-                android:layout_height="30dp"
-                android:src="@drawable/icon_menu"
-                android:contentDescription="Menu"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintBottom_toBottomOf="parent" />
-
-            <!-- Brand Logo -->
-            <LinearLayout
-                android:id="@+id/logoLayout"
-                android:layout_width="wrap_content"
+            <androidx.constraintlayout.widget.ConstraintLayout
+                android:id="@+id/headerPresyohan"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:orientation="vertical"
-                app:layout_constraintStart_toEndOf="@id/btnMenu"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintBottom_toBottomOf="parent">
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="10dp">
 
-                <TextView
-                    android:id="@+id/logoTextAtong"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="atong"
-                    android:textColor="#FFEB3B"
-                    android:layout_marginBottom="-10dp"
-                    android:textStyle="bold"
-                    android:textSize="10sp" />
+                <!-- Real Hamburger Menu -->
+                <ImageView
+                    android:id="@+id/menuIcon"
+                    android:layout_width="32dp"
+                    android:layout_height="32dp"
+                    android:src="@drawable/icon_menu"
+                    android:contentDescription="Menu"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    app:layout_constraintStart_toStartOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent" />
 
+                <!-- Brand Logo -->
                 <LinearLayout
+                    android:id="@+id/logoLayout"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal">
+                    android:layout_marginStart="12dp"
+                    android:orientation="vertical"
+                    app:layout_constraintStart_toEndOf="@id/menuIcon"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent">
 
                     <TextView
+                        android:id="@+id/logoTextAtong"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="presyo"
-                        android:textColor="@color/presyo_orange"
-                        android:textSize="24sp"
-                        android:textStyle="bold" />
+                        android:text="atong"
+                        android:textColor="#FFEB3B"
+                        android:layout_marginBottom="-10dp"
+                        android:textStyle="bold"
+                        android:textSize="10sp" />
 
-                    <TextView
+                    <LinearLayout
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:text="han?"
-                        android:textColor="@color/presyo_teal"
-                        android:textSize="24sp"
-                        android:textStyle="bold" />
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="presyo"
+                            android:textColor="@color/presyo_orange"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="han?"
+                            android:textColor="@color/presyo_teal"
+                            android:textSize="24sp"
+                            android:textStyle="bold" />
+                    </LinearLayout>
                 </LinearLayout>
-            </LinearLayout>
 
-            <!-- Notification Bell -->
-            <ImageView
-                android:id="@+id/btnNotification"
-                android:layout_width="26dp"
-                android:layout_height="26dp"
-                android:src="@drawable/icon_notification"
-                android:contentDescription="Notifications"
-                android:layout_marginEnd="14dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
-                app:layout_constraintEnd_toStartOf="@id/ivProfileAvatar"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintBottom_toBottomOf="parent" />
+                <!-- Notification Bell + Unread Dot -->
+                <ImageView
+                    android:id="@+id/notifIcon"
+                    android:layout_width="24dp"
+                    android:layout_height="32dp"
+                    android:src="@drawable/icon_notification"
+                    android:contentDescription="Notifications"
+                    android:layout_marginEnd="14dp"
+                    android:background="?attr/selectableItemBackgroundBorderless"
+                    app:layout_constraintEnd_toStartOf="@id/profileIconContainer"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent" />
 
-            <!-- Profile Avatar -->
-            <ImageView
-                android:id="@+id/ivProfileAvatar"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
-                android:src="@drawable/icon_profile"
-                android:contentDescription="User Profile"
-                android:background="@drawable/bg_avatar_border"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintBottom_toBottomOf="parent" />
+                <View
+                    android:id="@+id/notifDot"
+                    android:layout_width="10dp"
+                    android:layout_height="10dp"
+                    android:layout_marginEnd="14dp"
+                    android:background="@drawable/indicator_dot"
+                    android:visibility="gone"
+                    app:layout_constraintEnd_toStartOf="@id/profileIconContainer"
+                    app:layout_constraintTop_toTopOf="@id/notifIcon" />
 
-        </androidx.constraintlayout.widget.ConstraintLayout>
+                <!-- Real Profile Avatar with Subscription Tier Ring -->
+                <FrameLayout
+                    android:id="@+id/profileIconContainer"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
+                    android:background="@drawable/bg_avatar_border"
+                    android:padding="2dp"
+                    android:clickable="true"
+                    android:focusable="true"
+                    app:layout_constraintEnd_toEndOf="parent"
+                    app:layout_constraintTop_toTopOf="parent"
+                    app:layout_constraintBottom_toBottomOf="parent">
 
-    </LinearLayout>
+                    <ImageView
+                        android:id="@+id/profileIcon"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="centerCrop"
+                        android:contentDescription="Profile"
+                        android:src="@drawable/avatar_default" />
+                </FrameLayout>
 
-    <!-- Fragment Container for Tab Swaps -->
-    <FrameLayout
-        android:id="@+id/posFragmentContainer"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        tools:layout="@layout/fragment_pos_home"
-        app:layout_constraintTop_toBottomOf="@id/headerContainer"
-        app:layout_constraintBottom_toTopOf="@id/includedBottomNav"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+            </androidx.constraintlayout.widget.ConstraintLayout>
+        </LinearLayout>
 
-    <!-- Single Reusable Bottom Navigation Include -->
-    <include
-        android:id="@+id/includedBottomNav"
-        layout="@layout/layout_pos_bottom_nav"
-        android:layout_width="match_parent"
-        android:layout_height="80dp"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent" />
+        <!-- Fragment Container for Tab Swaps -->
+        <FrameLayout
+            android:id="@+id/posFragmentContainer"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            tools:layout="@layout/fragment_pos_home"
+            app:layout_constraintTop_toBottomOf="@id/headerContainer"
+            app:layout_constraintBottom_toTopOf="@id/includedBottomNav"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
 
-</androidx.constraintlayout.widget.ConstraintLayout>
+        <!-- Single Reusable Bottom Navigation Include -->
+        <include
+            android:id="@+id/includedBottomNav"
+            layout="@layout/layout_pos_bottom_nav"
+            android:layout_width="match_parent"
+            android:layout_height="80dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintEnd_toEndOf="parent" />
+
+    </androidx.constraintlayout.widget.ConstraintLayout>
+
+    <!-- Shared Presyohan Navigation Drawer -->
+    <include layout="@layout/layout_custom_drawer" />
+
+</androidx.drawerlayout.widget.DrawerLayout>

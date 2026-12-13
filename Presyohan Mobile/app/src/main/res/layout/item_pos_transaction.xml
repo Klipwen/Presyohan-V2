@@ -1,17 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- POS Transactions: Completed Order / Receipt Card -->
+<!-- Redesigned Presyohan POS Transaction Card with Staff & Customer Attribution -->
 <LinearLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/bg_pos_card_white"
+    android:background="@drawable/bg_pos_product_card"
     android:orientation="vertical"
     android:padding="14dp"
-    android:layout_marginBottom="10dp"
-    android:elevation="2dp">
+    android:layout_marginBottom="10dp">
 
-    <!-- Top Row: Order ID, Timestamp & Sync Status -->
+    <!-- Top Row: Order Number & Time -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -32,12 +30,13 @@
             android:id="@+id/tvTxTimestamp"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Today, 2:45 PM"
-            android:textColor="#94A3B8"
-            android:textSize="11sp" />
+            android:text="2:45 PM"
+            android:textColor="#64748B"
+            android:textSize="11.5sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Payment Badge & Sync Warning (if applicable) -->
+    <!-- Payment Badge & Sync Status -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -57,7 +56,6 @@
             android:paddingHorizontal="8dp"
             android:paddingVertical="3dp" />
 
-        <!-- Weak Signal Sync Pending Badge -->
         <TextView
             android:id="@+id/tvTxSyncPendingBadge"
             android:layout_width="wrap_content"
@@ -73,15 +71,46 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Middle Row: Item Brief -->
+    <!-- Staff / Customer Attribution Row with Real Staff Avatar -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginTop="8dp">
+
+        <ImageView
+            android:id="@+id/ivTxCashierAvatar"
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:scaleType="centerCrop"
+            android:background="@drawable/bg_pos_avatar_circle"
+            android:src="@drawable/avatar_default"
+            android:contentDescription="Staff Profile"
+            android:layout_marginEnd="8dp" />
+
+        <TextView
+            android:id="@+id/tvTxAttribution"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="By: Staff (Sales Staff)"
+            android:textColor="@color/presyo_darkblue"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:maxLines="2"
+            android:ellipsize="end" />
+    </LinearLayout>
+
+    <!-- Items Summary -->
     <TextView
         android:id="@+id/tvTxItemsSummary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Products:\nMilk bottle x1, Nivea Men Deodorant... (+1 more)"
+        android:text="Items: Bottled Water x2"
         android:textColor="#64748B"
         android:textSize="12sp"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="3dp"
         android:maxLines="2"
         android:ellipsize="end" />
 
@@ -92,35 +121,22 @@
         android:background="#F1F5F9"
         android:layout_marginVertical="10dp" />
 
-    <!-- Bottom Row: Total Amount & View Receipt Button -->
+    <!-- Bottom Row: Total Amount & View Receipt -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         android:gravity="center_vertical">
 
-        <LinearLayout
+        <TextView
+            android:id="@+id/tvTxTotalAmount"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:orientation="vertical">
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Total Amount"
-                android:textColor="#94A3B8"
-                android:textSize="11sp" />
-
-            <TextView
-                android:id="@+id/tvTxTotalAmount"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="₱ 34.00"
-                android:textColor="@color/presyo_orange"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-        </LinearLayout>
+            android:text="₱ 0.00"
+            android:textColor="@color/presyo_orange"
+            android:textSize="16.5sp"
+            android:textStyle="bold" />
 
         <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnViewReceipt"

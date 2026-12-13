@@ -209,6 +209,8 @@ class SupabaseImportRepository : ImportRepository {
                     put("unit", item.unit)
                     put("category_id", categoryId)
                     put("is_public", item.isPublic) // Respect draft item's public visibility
+                    item.stockQuantity?.let { put("stock_quantity", it.coerceAtLeast(0)) }
+                    item.lowStockThreshold?.let { put("low_stock_threshold", it.coerceAtLeast(0)) }
                 }
                 SupabaseProvider.client.postgrest["products"].update(payload) {
                     filter { eq("id", existing); eq("store_id", storeId) }
@@ -233,7 +235,11 @@ class SupabaseImportRepository : ImportRepository {
                 val insertedId = response.firstOrNull()?.product_id
                 if (!insertedId.isNullOrBlank()) {
                     SupabaseProvider.client.postgrest["products"].update(
-                        buildJsonObject { put("is_public", item.isPublic) }
+                        buildJsonObject {
+                            put("is_public", item.isPublic)
+                            item.stockQuantity?.let { put("stock_quantity", it.coerceAtLeast(0)) }
+                            item.lowStockThreshold?.let { put("low_stock_threshold", it.coerceAtLeast(0)) }
+                        }
                     ) {
                         filter { eq("id", insertedId); eq("store_id", storeId) }
                     }

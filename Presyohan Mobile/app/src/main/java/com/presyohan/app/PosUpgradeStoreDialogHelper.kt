@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.Window
+import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -20,13 +21,15 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * Single gateway for [ Upgrade Store ] actions in HomeActivity and ManageStoreActivity.
+ * Guided 2-step Store POS Upgrade dialog with anti-abuse permanent slot locking.
  *
- * Handles all 4 distinct owner scenarios cleanly using live Admin tier configs & max_pos_stores:
- * 1. Free / Pro owner upgrading their first store -> Upgrade to VIP POS dialog (VIP / Multi / Chain options)
- * 2. VIP Single owner (1/1 full) upgrading a 2nd store -> Dedicated "Upgrade to VIP Multi" dialog (+ swap option)
- * 3. VIP Multi owner (N/N full) upgrading another store -> Dedicated "Upgrade to VIP Chain" dialog (+ swap option)
- * 4. VIP / Multi / Chain owner with open slot or managing active store -> Activate & Open POS / Manage Slots dialog
+ * Scenarios handled:
+ * 1. Free / Pro owner -> Choose a VIP POS plan.
+ * 2. VIP Single / VIP Multi with all slots used -> Read-only list of locked upgraded stores + Upgrade plan CTA.
+ * 3. VIP owner with available slot(s):
+ *    - Step 1 ("Choose Store to Upgrade"): Pre-selects current store, asks if they want to pick another store.
+ *    - Step 2 ("Confirm POS Store Upgrade"): Selected store summary + "Locked to This Store" notice + checkbox.
+ * 4. Already-upgraded store slot viewer -> Read-only locked status (+ Step 1 picker if open slots & Standard stores exist).
  */
 object PosUpgradeStoreDialogHelper {
 
@@ -42,6 +45,19 @@ object PosUpgradeStoreDialogHelper {
         if (storeId.isBlank()) return
 
         scope.launch {
+            // 1. Validate store creator eligibility first (clear friendly dialog for co-owners!)
+            val eligibility = PosRepository.fetchStoreUpgradeEligibility(storeId)
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+
+            if (eligibility != null && !eligibility.isStoreCreator && !eligibility.isPosUpgraded) {
+                showCreatorRequiredDialog(
+                    activity = activity,
+                    storeName = storeName,
+                    creatorName = eligibility.creatorName
+                )
+                return@launch
+            }
+
             try {
                 SubscriptionManager.fetchLiveTierConfigs(activity)
             } catch (_: Exception) {}
@@ -59,15 +75,23 @@ object PosUpgradeStoreDialogHelper {
             }
 
             val thisStore = summary.stores.firstOrNull { it.id == storeId }
-            val isAlreadyUpgraded = thisStore?.is_pos_upgraded == true
+            val isAlreadyUpgraded = thisStore?.is_pos_upgraded == true || eligibility?.isPosUpgraded == true
 
-            // Fast-path from Store Details menu when this store is already upgraded
             if (isAlreadyUpgraded && !openSlotManagerEvenIfUpgraded) {
-                launchPosHome(activity, storeId, storeName, branchName, userRole)
+                val switchRes = PosRepository.setStoreActiveMode(storeId, "pos")
+                if (switchRes.isSuccess) {
+                    launchPosHome(activity, storeId, storeName, branchName, userRole)
+                } else {
+                    Toast.makeText(
+                        activity,
+                        UiErrorFormatter.toUserMessage(switchRes.exceptionOrNull(), "Could not switch to POS Mode."),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
                 return@launch
             }
 
-            showContextualUpgradeDialog(
+            showGuidedUpgradeDialog(
                 activity = activity,
                 scope = scope,
                 initialSummary = summary,
@@ -79,7 +103,22 @@ object PosUpgradeStoreDialogHelper {
         }
     }
 
-    private fun showContextualUpgradeDialog(
+    private fun showCreatorRequiredDialog(
+        activity: Activity,
+        storeName: String,
+        creatorName: String
+    ) {
+        ReusableDialogHelper.showCustomDialog(
+            context = activity,
+            title = "Store Creator Required",
+            message = "Only the owner who created \"$storeName\" ($creatorName) can upgrade this store to POS mode.\n\nPlease ask $creatorName to upgrade this store from their account.",
+            positiveButtonText = "Got It",
+            positiveAction = {},
+            negativeButtonText = ""
+        )
+    }
+
+    private fun showGuidedUpgradeDialog(
         activity: Activity,
         scope: CoroutineScope,
         initialSummary: OwnerPosSlotSummary,
@@ -99,6 +138,7 @@ object PosUpgradeStoreDialogHelper {
         )
 
         val tvTitle = view.findViewById<TextView>(R.id.tvUpgradeSlotsTitle)
+        val layoutBanner = view.findViewById<LinearLayout>(R.id.layoutUpgradeBanner)
         val tvPlanLabel = view.findViewById<TextView>(R.id.tvUpgradePlanLabel)
         val tvSlotsCount = view.findViewById<TextView>(R.id.tvUpgradeSlotsCount)
         val tvSlotsHint = view.findViewById<TextView>(R.id.tvUpgradeSlotsHint)
@@ -109,47 +149,158 @@ object PosUpgradeStoreDialogHelper {
 
         val sectionSlots = view.findViewById<LinearLayout>(R.id.sectionPosStoreSlots)
         val tvSlotsHeading = view.findViewById<TextView>(R.id.tvPosSlotsSectionHeading)
+        val tvSlotsSubPrompt = view.findViewById<TextView>(R.id.tvPosSlotsSubPrompt)
         val llStoreRows = view.findViewById<LinearLayout>(R.id.llPosSlotStoreRows)
         val tvInlineUpgradeLink = view.findViewById<TextView>(R.id.tvInlineUpgradePlanLink)
+
+        val sectionConfirm = view.findViewById<LinearLayout>(R.id.sectionPosConfirmStep)
+        val ivConfirmIcon = view.findViewById<ImageView>(R.id.ivConfirmStoreIcon)
+        val tvConfirmName = view.findViewById<TextView>(R.id.tvConfirmStoreName)
+        val tvConfirmBranchType = view.findViewById<TextView>(R.id.tvConfirmStoreBranchType)
+        val tvConfirmSlotAssign = view.findViewById<TextView>(R.id.tvConfirmSlotAssignment)
+        val tvConfirmBullet1 = view.findViewById<TextView>(R.id.tvConfirmLockBullet1)
+        val cbConfirmLock = view.findViewById<CheckBox>(R.id.cbConfirmPosLock)
 
         val btnClose = view.findViewById<ImageView>(R.id.btnCloseUpgradeSlots)
         val btnSecondary = view.findViewById<AppCompatButton>(R.id.btnUpgradeSecondary)
         val btnPrimary = view.findViewById<AppCompatButton>(R.id.btnUpgradePrimary)
 
         var currentSummary = initialSummary
-        var isToggling = false
+        var selectedStoreId: String? = null
+        var isConfirmStep = false
+        var isActivating = false
 
         fun openPaywallForTier(tierId: String) {
             dialog.dismiss()
             SubscriptionPaywallActivity.launch(activity, tierId)
         }
 
-        fun bindSummary(summary: OwnerPosSlotSummary) {
-            currentSummary = summary
+        fun setPrimaryEnabled(enabled: Boolean) {
+            btnPrimary.isEnabled = enabled
+            btnPrimary.alpha = if (enabled) 1.0f else 0.45f
+        }
+
+        fun renderState() {
+            val summary = currentSummary
             val tierId = summary.tier_id.lowercase().trim()
             val currentTierInfo = SubscriptionManager.getTierInfo(tierId)
             val hasPosEntitlement = summary.is_unlimited || summary.max_pos_stores > 0
+            val hasOpenSlot = summary.is_unlimited || summary.remaining_slots > 0
+            val standardStores = summary.stores.filter { !it.is_pos_upgraded }
             val currentStoreSlot = summary.stores.firstOrNull { it.id == currentStoreId }
             val currentStoreUpgraded = currentStoreSlot?.is_pos_upgraded == true
-            val isFullAndNotUpgraded = hasPosEntitlement && !currentStoreUpgraded && !summary.is_unlimited && summary.remaining_slots <= 0
 
             val vipSingle = SubscriptionManager.TIER_VIP
             val vipMulti = SubscriptionManager.TIER_VIP_MULTI
             val vipChain = SubscriptionManager.TIER_VIP_CHAIN
 
+            // Ensure selectedStoreId defaults cleanly to current store if eligible, else first eligible Standard store
+            if (selectedStoreId != null && standardStores.none { it.id == selectedStoreId }) {
+                selectedStoreId = null
+            }
+            if (selectedStoreId == null && hasOpenSlot && standardStores.isNotEmpty()) {
+                selectedStoreId = standardStores.firstOrNull { it.id == currentStoreId }?.id
+                    ?: standardStores.first().id
+            }
+
+            // =================================================================
+            // STEP 2: FINAL PERMANENT LOCK CONFIRMATION
+            // =================================================================
+            if (isConfirmStep && hasPosEntitlement && hasOpenSlot) {
+                val chosen = standardStores.firstOrNull { it.id == selectedStoreId }
+                if (chosen == null) {
+                    isConfirmStep = false
+                    renderState()
+                    return
+                }
+
+                tvTitle.text = "Confirm POS Store Upgrade"
+                layoutBanner.visibility = View.GONE
+                sectionVipPreview.visibility = View.GONE
+                sectionSlots.visibility = View.GONE
+                sectionConfirm.visibility = View.VISIBLE
+
+                val branchLabel = chosen.branch?.takeIf { it.isNotBlank() } ?: "Main Branch"
+                val typeLabel = chosen.type?.takeIf { it.isNotBlank() } ?: "General Store"
+
+                ivConfirmIcon.setImageResource(R.drawable.icon_store)
+                tvConfirmName.text = chosen.name
+                tvConfirmBranchType.text = "$branchLabel  |  $typeLabel"
+                tvConfirmSlotAssign.text = if (summary.is_unlimited) {
+                    "Unlimited VIP Chain POS Slot"
+                } else {
+                    "1 POS Slot Will Be Assigned (${summary.remaining_slots} available)"
+                }
+                tvConfirmBullet1.text = "- POS mode will stay locked to ${chosen.name} ($branchLabel)."
+
+                cbConfirmLock.setOnCheckedChangeListener(null)
+                cbConfirmLock.isChecked = false
+                cbConfirmLock.text = "I confirm ${chosen.name} is the store I want to upgrade."
+                setPrimaryEnabled(false)
+
+                cbConfirmLock.setOnCheckedChangeListener { _, isChecked ->
+                    if (!isActivating) {
+                        setPrimaryEnabled(isChecked)
+                    }
+                }
+
+                btnSecondary.text = "Change Store"
+                btnSecondary.isEnabled = true
+                btnSecondary.setOnClickListener {
+                    if (isActivating) return@setOnClickListener
+                    isConfirmStep = false
+                    renderState()
+                }
+
+                btnPrimary.text = "Confirm & Activate POS"
+                btnPrimary.setOnClickListener {
+                    if (isActivating || !cbConfirmLock.isChecked) return@setOnClickListener
+                    isActivating = true
+                    setPrimaryEnabled(false)
+                    btnSecondary.isEnabled = false
+                    btnPrimary.text = "Activating..."
+
+                    scope.launch {
+                        val res = SubscriptionManager.toggleStorePosUpgrade(chosen.id, true)
+                        isActivating = false
+                        if (activity.isFinishing || activity.isDestroyed) return@launch
+                        if (res.isSuccess) {
+                            dialog.dismiss()
+                            Toast.makeText(activity, "POS activated for ${chosen.name}.", Toast.LENGTH_SHORT).show()
+                            launchPosHome(activity, chosen.id, chosen.name, chosen.branch, userRole)
+                        } else {
+                            btnSecondary.isEnabled = true
+                            setPrimaryEnabled(cbConfirmLock.isChecked)
+                            btnPrimary.text = "Confirm & Activate POS"
+                            Toast.makeText(
+                                activity,
+                                UiErrorFormatter.toUserMessage(res.exceptionOrNull(), "Could not activate POS."),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+                return
+            }
+
+            // Default Step 1 / Plan / Full visibility
+            layoutBanner.visibility = View.VISIBLE
+            sectionConfirm.visibility = View.GONE
+            setPrimaryEnabled(true)
+            btnSecondary.isEnabled = true
             tvPlanLabel.text = "Current Plan: ${currentTierInfo.name.uppercase()}"
 
             // =================================================================
-            // CASE 1: Free or Pro Owner -> Upgrade 1st Store to VIP POS
+            // CASE 1: Free or Pro Owner -> Choose a VIP POS Plan
             // =================================================================
             if (!hasPosEntitlement) {
                 tvTitle.text = "Upgrade Store to POS"
                 tvSlotsCount.text = "Unlock POS for $currentStoreName"
                 tvSlotsHint.text =
-                    "Turn $currentStoreName into a full POS store with Counter Checkout, Live Inventory, Lista Utang, Store Expenses, Digital Receipts, and Sales Reports."
+                    "Turn $currentStoreName into a full POS store with Counter Checkout, Live Inventory, Lista Utang, Store Expenses, and Sales Reports."
 
                 sectionVipPreview.visibility = View.VISIBLE
-                tvVipHeading.text = "Choose a VIP POS Plan (Tap any plan)"
+                tvVipHeading.text = "Choose a VIP POS Plan"
                 renderVipPlanCards(
                     activity = activity,
                     container = llVipRows,
@@ -170,214 +321,207 @@ object PosUpgradeStoreDialogHelper {
             }
 
             // =================================================================
-            // CASE 2: VIP Single Owner (1/1 Full) -> Upgrading a 2nd Store -> VIP Multi
+            // CASE 2: All POS Slots Used (Locked - Read-Only + Upgrade CTA)
             // =================================================================
-            if (isFullAndNotUpgraded && tierId == "vip") {
-                val activeStoreName = summary.stores.firstOrNull { it.is_pos_upgraded }?.name ?: "another store"
-                val multiCapLabel = SubscriptionManager.formatPosSlotsLabel(vipMulti.maxPosStores)
+            if (!hasOpenSlot) {
+                val nextTier = if (tierId == "vip") vipMulti else vipChain
+                val nextTiers = if (tierId == "vip") listOf(vipMulti, vipChain) else listOf(vipChain)
 
-                tvTitle.text = "Upgrade to ${vipMulti.name}"
-                tvSlotsCount.text = "${summary.upgraded_count} of ${summary.max_pos_stores} POS Store Active"
-                tvSlotsHint.text =
-                    "Your ${currentTierInfo.name} plan is already active on $activeStoreName. Upgrade to ${vipMulti.name} ($multiCapLabel) to run POS on $currentStoreName too, or swap your active store below."
+                tvTitle.text = if (currentStoreUpgraded) "POS Plan & Store Slots" else "All POS Slots Used"
+                tvSlotsCount.text = "${summary.upgraded_count} of ${summary.max_pos_stores} POS ${if (summary.max_pos_stores == 1) "Store" else "Stores"} Active"
+                tvSlotsHint.text = if (currentStoreUpgraded) {
+                    "$currentStoreName has an active POS slot locked to this store. Upgrade your VIP plan to add POS to more branches."
+                } else {
+                    "Your POS ${if (summary.max_pos_stores == 1) "slot is" else "slots are"} already locked to your active POS store(s). Upgrade to ${nextTier.name} to activate POS on $currentStoreName."
+                }
 
                 sectionVipPreview.visibility = View.VISIBLE
                 tvVipHeading.text = "Upgrade for More POS Stores"
                 renderVipPlanCards(
                     activity = activity,
                     container = llVipRows,
-                    tiers = listOf(vipMulti, vipChain),
-                    highlightedTierId = "vip_multi",
+                    tiers = nextTiers,
+                    highlightedTierId = nextTier.id,
                     onSelectTier = { openPaywallForTier(it) }
                 )
 
                 sectionSlots.visibility = View.VISIBLE
-                tvSlotsHeading.text = "Or Swap Your Active Store Slot"
+                tvSlotsHeading.text = "Active POS Stores (Locked)"
+                tvSlotsSubPrompt.visibility = View.VISIBLE
+                tvSlotsSubPrompt.text = "Upgraded POS stores stay locked to prevent switching slots between branches."
                 tvInlineUpgradeLink.visibility = View.GONE
-                renderStoreSlotToggles(
+
+                renderStoreSelectionRows(
                     activity = activity,
-                    scope = scope,
-                    dialog = dialog,
                     container = llStoreRows,
-                    summary = summary,
+                    stores = summary.stores.filter { it.is_pos_upgraded },
                     currentStoreId = currentStoreId,
-                    isTogglingRef = { isToggling },
-                    setToggling = { isToggling = it },
-                    onUpdated = { bindSummary(it) }
+                    selectedStoreId = null,
+                    selectable = false,
+                    onSelect = {}
                 )
 
                 btnSecondary.text = "Close"
                 btnSecondary.setOnClickListener { dialog.dismiss() }
 
-                btnPrimary.text = "Upgrade to ${vipMulti.name} (${vipMulti.effectivePriceText}/mo)"
-                btnPrimary.setOnClickListener { openPaywallForTier("vip_multi") }
+                if (currentStoreUpgraded) {
+                    btnPrimary.text = "Upgrade to ${nextTier.name}"
+                    btnPrimary.setOnClickListener { openPaywallForTier(nextTier.id) }
+                } else {
+                    btnPrimary.text = "Upgrade to ${nextTier.name} (${nextTier.effectivePriceText}/mo)"
+                    btnPrimary.setOnClickListener { openPaywallForTier(nextTier.id) }
+                }
                 return
             }
 
             // =================================================================
-            // CASE 3: VIP Multi Owner (N/N Full) -> Upgrading Another Store -> VIP Chain
+            // CASE 3: Has Open POS Slot(s) -> Step 1 Store Picker (or All Upgraded Status)
             // =================================================================
-            if (isFullAndNotUpgraded && tierId == "vip_multi") {
-                tvTitle.text = "Upgrade to ${vipChain.name}"
-                tvSlotsCount.text = "${summary.upgraded_count} of ${summary.max_pos_stores} POS Slots Used"
-                tvSlotsHint.text =
-                    "All ${summary.max_pos_stores} POS slots on your ${currentTierInfo.name} plan are currently active. Upgrade to ${vipChain.name} for Unlimited POS Stores and automatic POS unlock on every new branch, or turn off another store below."
-
-                sectionVipPreview.visibility = View.VISIBLE
-                tvVipHeading.text = "Unlock Unlimited POS Branches"
-                renderVipPlanCards(
-                    activity = activity,
-                    container = llVipRows,
-                    tiers = listOf(vipChain),
-                    highlightedTierId = "vip_chain",
-                    onSelectTier = { openPaywallForTier(it) }
-                )
-
-                sectionSlots.visibility = View.VISIBLE
-                tvSlotsHeading.text = "Or Turn Off a Store to Free a Slot"
-                tvInlineUpgradeLink.visibility = View.GONE
-                renderStoreSlotToggles(
-                    activity = activity,
-                    scope = scope,
-                    dialog = dialog,
-                    container = llStoreRows,
-                    summary = summary,
-                    currentStoreId = currentStoreId,
-                    isTogglingRef = { isToggling },
-                    setToggling = { isToggling = it },
-                    onUpdated = { bindSummary(it) }
-                )
-
-                btnSecondary.text = "Close"
-                btnSecondary.setOnClickListener { dialog.dismiss() }
-
-                btnPrimary.text = "Upgrade to ${vipChain.name} (${vipChain.effectivePriceText}/mo)"
-                btnPrimary.setOnClickListener { openPaywallForTier("vip_chain") }
-                return
-            }
-
-            // =================================================================
-            // CASE 4: Has Open POS Slot OR Managing Already-Upgraded Store Slots
-            // =================================================================
-            tvTitle.text = if (currentStoreUpgraded) {
-                "Manage POS Store Slots"
-            } else {
-                "Activate POS for $currentStoreName"
-            }
-
-            tvSlotsCount.text = if (summary.is_unlimited) {
-                "${summary.upgraded_count} Upgraded Stores (Unlimited)"
-            } else {
-                "${summary.upgraded_count} of ${summary.max_pos_stores} POS Slots Active"
-            }
-
-            tvSlotsHint.text = if (currentStoreUpgraded) {
-                "$currentStoreName is running in POS mode. Open POS or adjust which stores use your slots below."
-            } else {
-                "You have an available POS slot. Activate POS on $currentStoreName to enable Counter Checkout, Live Inventory, and Lista Ledger."
-            }
-
             sectionVipPreview.visibility = View.GONE
             sectionSlots.visibility = View.VISIBLE
-            tvSlotsHeading.text = "Your Stores"
 
-            renderStoreSlotToggles(
-                activity = activity,
-                scope = scope,
-                dialog = dialog,
-                container = llStoreRows,
-                summary = summary,
-                currentStoreId = currentStoreId,
-                isTogglingRef = { isToggling },
-                setToggling = { isToggling = it },
-                onUpdated = { bindSummary(it) }
-            )
+            if (standardStores.isEmpty()) {
+                // Every store owned by this user is already upgraded!
+                tvTitle.text = "POS Store Status"
+                tvSlotsCount.text = if (summary.is_unlimited) {
+                    "${summary.upgraded_count} Upgraded Stores (Unlimited)"
+                } else {
+                    "${summary.upgraded_count} of ${summary.max_pos_stores} POS Slots Active"
+                }
+                tvSlotsHint.text = "All of your stores are already running in Upgraded POS mode."
+                tvSlotsHeading.text = "Upgraded POS Stores"
+                tvSlotsSubPrompt.visibility = View.GONE
 
-            // Subtle upgrade link for VIP Single / VIP Multi owners managing slots
-            if (!summary.is_unlimited && (tierId == "vip" || tierId == "vip_multi")) {
-                val nextTier = if (tierId == "vip") vipMulti else vipChain
-                tvInlineUpgradeLink.visibility = View.VISIBLE
-                tvInlineUpgradeLink.text =
-                    "Need POS on more stores? Upgrade to ${nextTier.name} (${SubscriptionManager.formatPosSlotsLabel(nextTier.maxPosStores)})"
-                tvInlineUpgradeLink.setOnClickListener { openPaywallForTier(nextTier.id) }
-            } else {
+                renderStoreSelectionRows(
+                    activity = activity,
+                    container = llStoreRows,
+                    stores = summary.stores,
+                    currentStoreId = currentStoreId,
+                    selectedStoreId = null,
+                    selectable = false,
+                    onSelect = {}
+                )
+
                 tvInlineUpgradeLink.visibility = View.GONE
-            }
-
-            if (currentStoreUpgraded) {
                 btnSecondary.text = "Close"
                 btnSecondary.setOnClickListener { dialog.dismiss() }
-
                 btnPrimary.text = "Open POS"
                 btnPrimary.setOnClickListener {
                     dialog.dismiss()
                     launchPosHome(activity, currentStoreId, currentStoreName, currentBranchName, userRole)
                 }
-            } else {
-                btnSecondary.text = "Cancel"
-                btnSecondary.setOnClickListener { dialog.dismiss() }
+                return
+            }
 
-                btnPrimary.text = "Activate & Open POS"
-                btnPrimary.setOnClickListener {
-                    if (isToggling) return@setOnClickListener
-                    isToggling = true
-                    btnPrimary.isEnabled = false
-                    btnPrimary.text = "Activating..."
-                    scope.launch {
-                        val res = SubscriptionManager.toggleStorePosUpgrade(currentStoreId, true)
-                        isToggling = false
-                        if (activity.isFinishing || activity.isDestroyed) return@launch
-                        if (res.isSuccess) {
-                            dialog.dismiss()
-                            launchPosHome(activity, currentStoreId, currentStoreName, currentBranchName, userRole)
-                        } else {
-                            btnPrimary.isEnabled = true
-                            btnPrimary.text = "Activate & Open POS"
-                            Toast.makeText(
-                                activity,
-                                UiErrorFormatter.toUserMessage(res.exceptionOrNull(), "Could not activate POS."),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
+            // Step 1: Guided Store Selection
+            tvTitle.text = "Upgrade Store to POS"
+            tvSlotsCount.text = if (summary.is_unlimited) {
+                "Unlimited POS Slots Available"
+            } else {
+                "${summary.remaining_slots} POS ${if (summary.remaining_slots == 1) "Slot" else "Slots"} Available"
+            }
+            tvSlotsHint.text =
+                "Verify the store you want to upgrade below. Once activated, POS stays locked to that store."
+
+            tvSlotsHeading.text = "Choose Store to Upgrade"
+            tvSlotsSubPrompt.visibility = View.VISIBLE
+            tvSlotsSubPrompt.text = if (standardStores.size > 1) {
+                "Want to upgrade a different store instead? Tap any Standard store below."
+            } else {
+                "Review the selected store below, then tap Continue."
+            }
+
+            renderStoreSelectionRows(
+                activity = activity,
+                container = llStoreRows,
+                stores = summary.stores,
+                currentStoreId = currentStoreId,
+                selectedStoreId = selectedStoreId,
+                selectable = true,
+                onSelect = { pickedId ->
+                    selectedStoreId = pickedId
+                    renderState()
                 }
+            )
+
+            if (!summary.is_unlimited && (tierId == "vip" || tierId == "vip_multi")) {
+                val nextTier = if (tierId == "vip") vipMulti else vipChain
+                tvInlineUpgradeLink.visibility = View.VISIBLE
+                tvInlineUpgradeLink.text =
+                    "Need POS on more branches? Upgrade to ${nextTier.name} (${SubscriptionManager.formatPosSlotsLabel(nextTier.maxPosStores)})"
+                tvInlineUpgradeLink.setOnClickListener { openPaywallForTier(nextTier.id) }
+            } else {
+                tvInlineUpgradeLink.visibility = View.GONE
+            }
+
+            btnSecondary.text = "Cancel"
+            btnSecondary.setOnClickListener { dialog.dismiss() }
+
+            btnPrimary.text = "Continue"
+            setPrimaryEnabled(selectedStoreId != null)
+            btnPrimary.setOnClickListener {
+                if (selectedStoreId == null) {
+                    Toast.makeText(activity, "Choose a store first.", Toast.LENGTH_SHORT).show()
+                    return@setOnClickListener
+                }
+                isConfirmStep = true
+                renderState()
             }
         }
 
-        btnClose.setOnClickListener { dialog.dismiss() }
-        bindSummary(initialSummary)
+        btnClose.setOnClickListener { if (!isActivating) dialog.dismiss() }
+        renderState()
         dialog.show()
     }
 
-    private fun renderStoreSlotToggles(
+    private fun renderStoreSelectionRows(
         activity: Activity,
-        scope: CoroutineScope,
-        dialog: Dialog,
         container: LinearLayout,
-        summary: OwnerPosSlotSummary,
+        stores: List<PosStoreSlotItem>,
         currentStoreId: String,
-        isTogglingRef: () -> Boolean,
-        setToggling: (Boolean) -> Unit,
-        onUpdated: (OwnerPosSlotSummary) -> Unit
+        selectedStoreId: String?,
+        selectable: Boolean,
+        onSelect: (String) -> Unit
     ) {
         container.removeAllViews()
         val dp = activity.resources.displayMetrics.density
-        val orderedStores = summary.stores.sortedWith(
-            compareByDescending<PosStoreSlotItem> { it.id == currentStoreId }
-                .thenByDescending { it.is_pos_upgraded }
+        val ordered = stores.sortedWith(
+            compareByDescending<PosStoreSlotItem> { it.id == currentStoreId && !it.is_pos_upgraded }
+                .thenBy { it.is_pos_upgraded }
                 .thenBy { it.name.lowercase() }
         )
 
-        orderedStores.forEach { storeSlot ->
+        ordered.forEach { store ->
+            val isSelected = selectable && !store.is_pos_upgraded && store.id == selectedStoreId
+
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.bg_pos_product_card)
-                setPadding((12 * dp).toInt(), (10 * dp).toInt(), (12 * dp).toInt(), (10 * dp).toInt())
+                setBackgroundResource(
+                    when {
+                        isSelected -> R.drawable.bg_pos_hero_card
+                        store.is_pos_upgraded -> R.drawable.bg_store_card_upgraded
+                        else -> R.drawable.bg_pos_product_card
+                    }
+                )
+                setPadding((12 * dp).toInt(), (11 * dp).toInt(), (12 * dp).toInt(), (11 * dp).toInt())
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { bottomMargin = (8 * dp).toInt() }
+            }
+
+            if (selectable && !store.is_pos_upgraded) {
+                val radioRing = View(activity).apply {
+                    setBackgroundResource(
+                        if (isSelected) R.drawable.bg_pos_pill_active
+                        else R.drawable.bg_pos_pill_inactive
+                    )
+                    layoutParams = LinearLayout.LayoutParams((16 * dp).toInt(), (16 * dp).toInt()).apply {
+                        marginEnd = (10 * dp).toInt()
+                    }
+                }
+                row.addView(radioRing)
             }
 
             val leftCol = LinearLayout(activity).apply {
@@ -386,77 +530,58 @@ object PosUpgradeStoreDialogHelper {
             }
 
             val tvName = TextView(activity).apply {
-                val tag = if (storeSlot.id == currentStoreId) " (This Store)" else ""
-                text = "${storeSlot.name}$tag"
+                val tag = if (store.id == currentStoreId) " (Current Store)" else ""
+                text = "${store.name}$tag"
                 setTextColor(Color.parseColor("#023047"))
-                textSize = 13f
+                textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)
             }
+
+            val branchText = store.branch?.takeIf { it.isNotBlank() } ?: "Main Branch"
+            val typeText = store.type?.takeIf { it.isNotBlank() }
+            val subLine = if (typeText != null) "$branchText  |  $typeText" else branchText
+
             val tvSub = TextView(activity).apply {
-                val branchText = storeSlot.branch?.takeIf { it.isNotBlank() } ?: "Main Branch"
-                val stateText = if (storeSlot.is_pos_upgraded) "POS Active" else "Standard Price List"
-                text = "$branchText  |  $stateText"
-                setTextColor(
-                    if (storeSlot.is_pos_upgraded) ContextCompat.getColor(activity, R.color.presyo_teal)
-                    else Color.parseColor("#64748B")
-                )
-                textSize = 11f
+                text = subLine
+                setTextColor(Color.parseColor("#64748B"))
+                textSize = 11.5f
             }
             leftCol.addView(tvName)
             leftCol.addView(tvSub)
+            row.addView(leftCol)
 
-            val btnToggle = AppCompatButton(activity).apply {
-                val enableTarget = !storeSlot.is_pos_upgraded
-                text = if (storeSlot.is_pos_upgraded) "POS ON" else "Enable"
-                textSize = 11f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(if (storeSlot.is_pos_upgraded) Color.WHITE else Color.parseColor("#023047"))
-                setBackgroundResource(
-                    if (storeSlot.is_pos_upgraded) R.drawable.bg_pos_pill_active
-                    else R.drawable.bg_pos_pill_inactive
-                )
-                setPadding((12 * dp).toInt(), 0, (12 * dp).toInt(), 0)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    (32 * dp).toInt()
-                )
-                setOnClickListener {
-                    if (isTogglingRef()) return@setOnClickListener
-                    if (enableTarget && !summary.is_unlimited && summary.remaining_slots <= 0) {
-                        Toast.makeText(
-                            activity,
-                            "POS slots full. Turn off a store first.",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                        return@setOnClickListener
-                    }
-                    setToggling(true)
-                    text = "..."
-                    scope.launch {
-                        val res = SubscriptionManager.toggleStorePosUpgrade(storeSlot.id, enableTarget)
-                        setToggling(false)
-                        if (activity.isFinishing || activity.isDestroyed || !dialog.isShowing) return@launch
-                        if (res.isSuccess) {
-                            onUpdated(res.getOrThrow())
-                            Toast.makeText(
-                                activity,
-                                if (enableTarget) "POS turned on." else "Switched to Standard.",
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        } else {
-                            onUpdated(summary)
-                            Toast.makeText(
-                                activity,
-                                UiErrorFormatter.toUserMessage(res.exceptionOrNull(), "Could not update store."),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
+            if (store.is_pos_upgraded) {
+                val badge = TextView(activity).apply {
+                    text = "POS ACTIVE"
+                    textSize = 10f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#B45309"))
+                    setBackgroundResource(R.drawable.bg_store_upgraded_pill)
+                    setPadding((9 * dp).toInt(), (4 * dp).toInt(), (9 * dp).toInt(), (4 * dp).toInt())
                 }
+                row.addView(badge)
+            } else if (selectable) {
+                val badge = TextView(activity).apply {
+                    text = if (isSelected) "Selected" else "Standard"
+                    textSize = 10.5f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(
+                        if (isSelected) Color.WHITE
+                        else Color.parseColor("#64748B")
+                    )
+                    setBackgroundResource(
+                        if (isSelected) R.drawable.bg_pos_pill_active
+                        else R.drawable.bg_pos_pill_inactive
+                    )
+                    setPadding((10 * dp).toInt(), (4 * dp).toInt(), (10 * dp).toInt(), (4 * dp).toInt())
+                }
+                row.addView(badge)
+
+                row.isClickable = true
+                row.isFocusable = true
+                row.setOnClickListener { onSelect(store.id) }
             }
 
-            row.addView(leftCol)
-            row.addView(btnToggle)
             container.addView(row)
         }
     }

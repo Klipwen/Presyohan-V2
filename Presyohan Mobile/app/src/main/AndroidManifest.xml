@@ -26,6 +26,14 @@
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
         <activity
+            android:name="com.presyohan.app.PosManageItemsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name="com.presyohan.app.PosAddMultipleItemsActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name="com.presyohan.app.SignupActivity"
             android:exported="false" />
         <activity

@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Shared Direct Quantity Input Dialog (Reused on POS Item Cards & Counter Checkout) -->
+<LinearLayout
+    xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_pos_card_white"
+    android:orientation="vertical"
+    android:padding="20dp">
+
+    <!-- Header -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:id="@+id/tvPosQtyItemName"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="Item Name"
+                android:textColor="@color/presyo_darkblue"
+                android:textSize="16sp"
+                android:textStyle="bold"
+                android:maxLines="2"
+                android:ellipsize="end" />
+
+            <TextView
+                android:id="@+id/tvPosQtyStockHint"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="120 stocks available"
+                android:textColor="@color/presyo_teal"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:layout_marginTop="2dp" />
+        </LinearLayout>
+
+        <ImageView
+            android:id="@+id/btnClosePosQty"
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:src="@drawable/icon_close"
+            app:tint="#94A3B8"
+            android:contentDescription="Close"
+            android:background="?attr/selectableItemBackgroundBorderless" />
+    </LinearLayout>
+
+    <!-- Quantity Input -->
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Enter quantity (0 to remove)"
+        android:textColor="#64748B"
+        android:textSize="11.5sp"
+        android:layout_marginTop="14dp" />
+
+    <EditText
+        android:id="@+id/etPosQtyInput"
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:background="@drawable/bg_pos_hero_card"
+        android:gravity="center"
+        android:inputType="number"
+        android:maxLength="6"
+        android:selectAllOnFocus="true"
+        android:text="1"
+        android:textColor="@color/presyo_darkblue"
+        android:textSize="22sp"
+        android:textStyle="bold"
+        android:layout_marginTop="6dp" />
+
+    <!-- Quick Add Chips -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center"
+        android:layout_marginTop="12dp">
+
+        <TextView
+            android:id="@+id/chipQtyAdd10"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="+10"
+            android:textColor="@color/presyo_darkblue"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_pos_pill_inactive"
+            android:layout_marginEnd="6dp" />
+
+        <TextView
+            android:id="@+id/chipQtyAdd25"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="+25"
+            android:textColor="@color/presyo_darkblue"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_pos_pill_inactive"
+            android:layout_marginEnd="6dp" />
+
+        <TextView
+            android:id="@+id/chipQtyAdd50"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="+50"
+            android:textColor="@color/presyo_darkblue"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_pos_pill_inactive"
+            android:layout_marginEnd="6dp" />
+
+        <TextView
+            android:id="@+id/chipQtyAdd100"
+            android:layout_width="0dp"
+            android:layout_height="34dp"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="+100"
+            android:textColor="@color/presyo_orange"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:background="@drawable/bg_pos_pill_inactive" />
+    </LinearLayout>
+
+    <!-- Actions -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginTop="16dp">
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnCancelPosQty"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_pos_btn_delete"
+            android:stateListAnimator="@null"
+            android:text="Cancel"
+            android:textAllCaps="false"
+            android:textColor="@color/presyo_teal"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:layout_marginEnd="6dp" />
+
+        <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnConfirmPosQty"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1.5"
+            android:background="@drawable/button_round"
+            android:backgroundTint="@color/presyo_orange"
+            android:stateListAnimator="@null"
+            android:text="Update Quantity"
+            android:textAllCaps="false"
+            android:textColor="@android:color/white"
+            android:textSize="13sp"
+            android:textStyle="bold"
+            android:layout_marginStart="6dp" />
+    </LinearLayout>
+
+</LinearLayout>
+
