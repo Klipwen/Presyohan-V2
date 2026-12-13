@@ -132,7 +132,7 @@ class PaywallCardAdapter(
                 isGooglePlayMode && !liveOffer?.freeTrialLabel.isNullOrBlank() ->
                     liveOffer?.freeTrialLabel?.uppercase(Locale.US)
                 isGooglePlayMode && isYearlyBilling ->
-                    "SAVE WITH YEARLY"
+                    "YEARLY SAVE"
                 else -> tier.effectiveBadgeText
             }
             if (!badgeText.isNullOrBlank()) {

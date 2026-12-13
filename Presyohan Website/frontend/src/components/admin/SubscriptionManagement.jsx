@@ -647,7 +647,17 @@ export default function SubscriptionManagement() {
       });
 
       if (fnErr) {
-        throw new Error(fnErr.message || 'Edge Function sync failed.');
+        let detailMsg = fnErr.message || 'Edge Function sync failed.';
+        try {
+          if (fnErr.context && typeof fnErr.context.json === 'function') {
+            const errBody = await fnErr.context.json();
+            if (errBody?.error) detailMsg = errBody.error;
+          } else if (fnErr.context && typeof fnErr.context.text === 'function') {
+            const errText = await fnErr.context.text();
+            if (errText) detailMsg = errText;
+          }
+        } catch (_) {}
+        throw new Error(detailMsg);
       }
       if (data?.error) {
         throw new Error(data.error);
@@ -1957,6 +1967,10 @@ export default function SubscriptionManagement() {
                               >
                                 {syncingPlayPrice ? 'Syncing to Google Play...' : 'Sync Price to Google Play'}
                               </button>
+                            </div>
+
+                            <div style={{ marginTop: '8px', fontSize: '0.73rem', color: '#475569' }}>
+                              Syncs both Monthly (Original Base Price above) and Yearly PHP prices to Google Play Console together.
                             </div>
 
                             {playSyncFeedback && (

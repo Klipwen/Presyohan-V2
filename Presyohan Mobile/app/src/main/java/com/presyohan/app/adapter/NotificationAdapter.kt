@@ -89,6 +89,7 @@ class NotificationAdapter(
                 "Suking Tindahan Connected" -> "Suking Tindahan Connected"
                 "You Have Been Removed" -> "You Have Been Removed"
                 "You Have Left" -> "You Have Left"
+                "Subscription Update", "subscription_update" -> "Subscription Update"
                 else -> when {
                     notification.message.contains("left your") || notification.message.contains("left the") || notification.message.contains("has left") -> "Staff Left Store"
                     notification.message.contains("removed") && notification.message.contains("from") -> "Removed Staff"
@@ -101,6 +102,14 @@ class NotificationAdapter(
                     notification.message.contains("You left") -> "You Have Left"
                     notification.message.contains("Excel") || notification.message.contains("exported") -> "Export Complete"
                     notification.type.isNotBlank() -> notification.type
+                        .replace("_", " ")
+                        .split(Regex("\\s+"))
+                        .filter { it.isNotBlank() }
+                        .joinToString(" ") { word ->
+                            word.replaceFirstChar { ch ->
+                                if (ch.isLowerCase()) ch.titlecase(java.util.Locale.US) else ch.toString()
+                            }
+                        }
                     else -> "Notification"
                 }
             }
@@ -114,6 +123,7 @@ class NotificationAdapter(
                 "Export Complete", "Clone Price Complete" -> R.drawable.icon_pricelist
                 "Store Deleted" -> R.drawable.icon_delete
                 "Support Reply", "support_reply" -> R.drawable.icon_presyohan
+                "Subscription Update", "subscription_update" -> R.drawable.icon_subscriptions
                 else -> R.drawable.icon_notification
             }
             imgNotificationIcon.setImageResource(iconRes)
@@ -226,7 +236,12 @@ class NotificationAdapter(
 
             // ── Dynamic Link Action Binding ──
             btnViewStore.visibility = View.GONE
-            if (notification.type == "Support Reply" || notification.type == "support_reply") {
+            if (notification.type == "Subscription Update" || notification.type == "subscription_update") {
+                btnViewStore.visibility = View.VISIBLE
+                btnViewStore.text = "View Plan >"
+                btnViewStore.setTextColor(itemView.context.getColor(R.color.presyo_teal))
+                btnViewStore.setOnClickListener { onViewStore(notification) }
+            } else if (notification.type == "Support Reply" || notification.type == "support_reply") {
                 btnViewStore.visibility = View.VISIBLE
                 btnViewStore.text = "View Reply >"
                 btnViewStore.setTextColor(itemView.context.getColor(R.color.presyo_teal))

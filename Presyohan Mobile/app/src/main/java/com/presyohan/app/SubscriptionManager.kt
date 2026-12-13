@@ -263,6 +263,9 @@ object SubscriptionManager {
 
     var liveTierConfigs: Map<String, SubscriptionTierDbRow> = emptyMap()
 
+    @Volatile
+    private var lastSilentPlayRestoreAtMs: Long = 0L
+
     fun isVipTier(tierId: String?): Boolean {
         val clean = tierId?.lowercase()?.trim() ?: return false
         return clean == "vip" || clean == "vip_multi" || clean == "vip_chain"
@@ -1072,8 +1075,49 @@ object SubscriptionManager {
             )
 
             // Graceful Expiration Fallback: If expired, downgrade user in Supabase to free without deleting stores/products.
-            // Skip direct client write when subscription_source == "google_play" (server webhook / RTDN owns Play records).
+            // For Google Play subscriptions, silently check Google Play first in case a renewal webhook was briefly delayed.
             if (details.isExpired && rawTier != "free") {
+                if (rawSource.equals("google_play", ignoreCase = true)) {
+                    val nowMs = System.currentTimeMillis()
+                    if (nowMs - lastSilentPlayRestoreAtMs > 30_000L) {
+                        lastSilentPlayRestoreAtMs = nowMs
+                        val restore = runCatching { GooglePlayBillingManager.restorePurchases(context) }.getOrNull()
+                        if (restore?.isSuccess == true && (restore.getOrNull()?.first ?: 0) > 0) {
+                            val refreshedProfile = runCatching { SupabaseAuthService.getUserProfile() }.getOrNull()
+                            if (refreshedProfile != null) {
+                                val rTier = refreshedProfile.subscription_tier ?: "free"
+                                val rExp = refreshedProfile.subscription_expires_at
+                                val rAuto = refreshedProfile.subscription_auto_renew ?: false
+                                val rSource = refreshedProfile.subscription_source ?: "google_play"
+                                val rStatus = refreshedProfile.subscription_status ?: "active"
+                                val rProd = refreshedProfile.google_play_product_id
+                                val refreshedDetails = calculateSubscriptionDetails(
+                                    tierId = rTier,
+                                    expiresAtIso = rExp,
+                                    isAutoRenew = rAuto,
+                                    subscriptionSource = rSource,
+                                    subscriptionStatus = rStatus,
+                                    googlePlayProductId = rProd
+                                )
+                                if (!refreshedDetails.isExpired && refreshedDetails.tierId != "free") {
+                                    saveCachedDetails(
+                                        context = context,
+                                        tierId = refreshedDetails.tierId,
+                                        expiresAt = refreshedDetails.expiresAtIso,
+                                        isAutoRenew = refreshedDetails.isAutoRenew,
+                                        wasExpired = false,
+                                        expiredTierName = null,
+                                        subscriptionSource = refreshedDetails.subscriptionSource,
+                                        subscriptionStatus = refreshedDetails.subscriptionStatus,
+                                        googlePlayProductId = refreshedDetails.googlePlayProductId
+                                    )
+                                    return@withContext refreshedDetails
+                                }
+                            }
+                        }
+                    }
+                }
+
                 val expiredTierInfo = getTierInfo(rawTier)
                 if (!rawSource.equals("google_play", ignoreCase = true)) {
                     try {

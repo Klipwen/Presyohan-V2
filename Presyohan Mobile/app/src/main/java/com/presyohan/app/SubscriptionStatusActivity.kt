@@ -1,7 +1,11 @@
 package com.presyohan.app
 
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
 import android.os.Bundle
+import android.view.Gravity
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -11,7 +15,10 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatButton
 import androidx.core.content.ContextCompat
+import androidx.core.widget.NestedScrollView
 import androidx.lifecycle.lifecycleScope
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import com.facebook.shimmer.ShimmerFrameLayout
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.launch
@@ -20,10 +27,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-
-import androidx.core.widget.NestedScrollView
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
-import com.facebook.shimmer.ShimmerFrameLayout
+import java.util.Locale
 
 class SubscriptionStatusActivity : AppCompatActivity() {
 
@@ -59,24 +63,21 @@ class SubscriptionStatusActivity : AppCompatActivity() {
     private lateinit var tvStatSearchVal: TextView
     private lateinit var progressSearch: ProgressBar
 
-    // Plan Selection Buttons
-    private lateinit var btnSelectFree: AppCompatButton
-    private lateinit var btnSelectPro: AppCompatButton
-    private lateinit var btnSelectVip: AppCompatButton
+    // Dynamic Plan Cards Container
+    private lateinit var layoutPlanCardsContainer: LinearLayout
     private lateinit var loadingOverlay: View
-
     private lateinit var shimmerContainer: ShimmerFrameLayout
     private lateinit var swipeRefreshLayout: SwipeRefreshLayout
     private lateinit var scrollViewContent: NestedScrollView
 
     private var currentDetails: UserSubscriptionDetails = SubscriptionManager.calculateSubscriptionDetails("free", null)
+    private var livePlayOffers: Map<String, GooglePlayBillingManager.LivePlayOffer> = emptyMap()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_subscription_status)
         loadingOverlay = LoadingOverlayHelper.attach(this)
 
-        // Initialize Views
         btnBack = findViewById(R.id.btnBack)
         tvActiveTierName = findViewById(R.id.tvActiveTierName)
         tvBillingEmail = findViewById(R.id.tvBillingEmail)
@@ -106,10 +107,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
         tvStatSearchVal = findViewById(R.id.tvStatSearchVal)
         progressSearch = findViewById(R.id.progressSearch)
 
-        btnSelectFree = findViewById(R.id.btnSelectFree)
-        btnSelectPro = findViewById(R.id.btnSelectPro)
-        btnSelectVip = findViewById(R.id.btnSelectVip)
-
+        layoutPlanCardsContainer = findViewById(R.id.layoutPlanCardsContainer)
         shimmerContainer = findViewById(R.id.shimmerContainer)
         swipeRefreshLayout = findViewById(R.id.swipeRefreshLayout)
         scrollViewContent = findViewById(R.id.scrollViewContent)
@@ -123,47 +121,6 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             finish()
         }
 
-        btnSelectFree.setOnClickListener {
-            if (currentDetails.tierId == "free") {
-                Toast.makeText(this, "You are currently on the Free Plan.", Toast.LENGTH_SHORT).show()
-            } else {
-                showCancelSubscriptionDialog(currentDetails)
-            }
-        }
-
-        btnSelectPro.setOnClickListener {
-            if (currentDetails.tierId == "pro") {
-                Toast.makeText(this, "You are currently on the PRO Plan.", Toast.LENGTH_SHORT).show()
-            } else {
-                SubscriptionPaywallDialog.show(this, "pro") {
-                    loadSubscriptionData(showShimmer = false)
-                }
-            }
-        }
-
-        btnSelectVip.setOnClickListener {
-            when (currentDetails.tierId) {
-                "vip" -> {
-                    SubscriptionPaywallDialog.show(this, "vip_multi") {
-                        loadSubscriptionData(showShimmer = false)
-                    }
-                }
-                "vip_multi" -> {
-                    SubscriptionPaywallDialog.show(this, "vip_chain") {
-                        loadSubscriptionData(showShimmer = false)
-                    }
-                }
-                "vip_chain" -> {
-                    Toast.makeText(this, "You are currently on ${currentDetails.tierInfo.name}.", Toast.LENGTH_SHORT).show()
-                }
-                else -> {
-                    SubscriptionPaywallDialog.show(this, "vip") {
-                        loadSubscriptionData(showShimmer = false)
-                    }
-                }
-            }
-        }
-
         loadSubscriptionData(showShimmer = true)
     }
 
@@ -173,8 +130,11 @@ class SubscriptionStatusActivity : AppCompatActivity() {
     }
 
     private fun loadSubscriptionData(showShimmer: Boolean = true) {
-        val user = SupabaseProvider.client.auth.currentUserOrNull()
-        tvBillingEmail.text = "Account: ${user?.email ?: "Guest"}"
+        val quickEmail = SupabaseProvider.client.auth.currentUserOrNull()?.email
+            ?: SupabaseProvider.client.auth.currentSessionOrNull()?.user?.email
+        if (!quickEmail.isNullOrBlank()) {
+            tvBillingEmail.text = "Account: $quickEmail"
+        }
 
         if (showShimmer) {
             shimmerContainer.visibility = View.VISIBLE
@@ -184,8 +144,24 @@ class SubscriptionStatusActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-                SubscriptionManager.fetchLiveTierConfigs()
+                try {
+                    SupabaseAuthService.refreshSessionIfExpired()
+                } catch (_: Exception) {}
+
+                val resolvedEmail = SupabaseProvider.client.auth.currentUserOrNull()?.email
+                    ?: SupabaseProvider.client.auth.currentSessionOrNull()?.user?.email
+                    ?: SupabaseAuthService.getUserProfile()?.email
+                tvBillingEmail.text = "Account: ${resolvedEmail?.takeIf { it.isNotBlank() } ?: "Signed-in Account"}"
+
+                SubscriptionManager.fetchLiveTierConfigs(this@SubscriptionStatusActivity)
                 currentDetails = SubscriptionManager.fetchUserSubscriptionDetails(this@SubscriptionStatusActivity)
+
+                if (SubscriptionConfig.BILLING_MODE == BillingMode.GOOGLE_PLAY_BILLING) {
+                    livePlayOffers = runCatching {
+                        GooglePlayBillingManager.queryLiveOffers(this@SubscriptionStatusActivity, isYearly = false)
+                    }.getOrDefault(emptyMap())
+                }
+
                 applyDetailsToUi(currentDetails)
                 fetchLiveCapacityUsage(currentDetails.tierInfo)
             } catch (e: Exception) {
@@ -203,101 +179,22 @@ class SubscriptionStatusActivity : AppCompatActivity() {
         }
     }
 
+    private fun tierRank(tierId: String): Int = when (tierId.lowercase(Locale.US)) {
+        "pro" -> 1
+        "vip" -> 2
+        "vip_multi" -> 3
+        "vip_chain" -> 4
+        else -> 0
+    }
+
     private fun applyDetailsToUi(details: UserSubscriptionDetails) {
         val tier = details.tierInfo
         tvActiveTierName.text = tier.name
 
         val layoutActiveHeader = findViewById<View>(R.id.layoutActiveHeader)
-        val params = layoutActiveHeader.layoutParams as? android.widget.LinearLayout.LayoutParams
+        val params = layoutActiveHeader.layoutParams as? LinearLayout.LayoutParams
 
-        val freeInfo = SubscriptionManager.getTierInfo("free")
-        val proInfo = SubscriptionManager.getTierInfo("pro")
-        val vipInfo = SubscriptionManager.getTierInfo("vip")
-
-        // 1. Dynamic Plan Cards Config (Name, Price, Period, Badges, Promo text)
-        findViewById<TextView>(R.id.tvCardTitlePro)?.text = proInfo.name
-        findViewById<TextView>(R.id.tvCardPricePro)?.text = proInfo.effectivePriceText
-        findViewById<TextView>(R.id.tvCardPeriodPro)?.text = proInfo.periodText
-        findViewById<TextView>(R.id.tvCardDescPro)?.text = proInfo.description
-
-        val tvOrigPro = findViewById<TextView>(R.id.tvCardOriginalPricePro)
-        if (proInfo.originalPriceText != null) {
-            tvOrigPro?.text = proInfo.originalPriceText
-            tvOrigPro?.paintFlags = (tvOrigPro?.paintFlags ?: 0) or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
-            tvOrigPro?.visibility = View.VISIBLE
-        } else {
-            tvOrigPro?.visibility = View.GONE
-        }
-
-        val promoBadgePro = findViewById<TextView>(R.id.tvPromoBadgePro)
-        if (!proInfo.effectiveBadgeText.isNullOrBlank()) {
-            promoBadgePro?.text = proInfo.effectiveBadgeText
-            promoBadgePro?.visibility = View.VISIBLE
-        } else {
-            promoBadgePro?.visibility = View.GONE
-        }
-
-        val tvPromoExpPro = findViewById<TextView>(R.id.tvPromoExpirationPro)
-        if (!proInfo.promoExpirationText.isNullOrBlank()) {
-            tvPromoExpPro?.text = proInfo.promoExpirationText
-            tvPromoExpPro?.visibility = View.VISIBLE
-        } else {
-            tvPromoExpPro?.visibility = View.GONE
-        }
-
-        findViewById<TextView>(R.id.tvCardTitleVip)?.text = vipInfo.name
-        findViewById<TextView>(R.id.tvCardPriceVip)?.text = vipInfo.effectivePriceText
-        findViewById<TextView>(R.id.tvCardPeriodVip)?.text = vipInfo.periodText
-        findViewById<TextView>(R.id.tvCardDescVip)?.text = vipInfo.description
-
-        val tvOrigVip = findViewById<TextView>(R.id.tvCardOriginalPriceVip)
-        if (vipInfo.originalPriceText != null) {
-            tvOrigVip?.text = vipInfo.originalPriceText
-            tvOrigVip?.paintFlags = (tvOrigVip?.paintFlags ?: 0) or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
-            tvOrigVip?.visibility = View.VISIBLE
-        } else {
-            tvOrigVip?.visibility = View.GONE
-        }
-
-        val promoBadgeVip = findViewById<TextView>(R.id.tvPromoBadgeVip)
-        if (!vipInfo.effectiveBadgeText.isNullOrBlank()) {
-            promoBadgeVip?.text = vipInfo.effectiveBadgeText
-            promoBadgeVip?.visibility = View.VISIBLE
-        } else {
-            promoBadgeVip?.visibility = View.GONE
-        }
-
-        val tvPromoExpVip = findViewById<TextView>(R.id.tvPromoExpirationVip)
-        if (!vipInfo.promoExpirationText.isNullOrBlank()) {
-            tvPromoExpVip?.text = vipInfo.promoExpirationText
-            tvPromoExpVip?.visibility = View.VISIBLE
-        } else {
-            tvPromoExpVip?.visibility = View.GONE
-        }
-
-        findViewById<TextView>(R.id.tvCardTitleFree)?.text = freeInfo.name
-        findViewById<TextView>(R.id.tvCardPriceFree)?.text = freeInfo.effectivePriceText
-        findViewById<TextView>(R.id.tvCardPeriodFree)?.text = freeInfo.periodText
-        findViewById<TextView>(R.id.tvCardDescFree)?.text = freeInfo.description
-
-        val tvOrigFree = findViewById<TextView>(R.id.tvCardOriginalPriceFree)
-        if (freeInfo.originalPriceText != null) {
-            tvOrigFree?.text = freeInfo.originalPriceText
-            tvOrigFree?.paintFlags = (tvOrigFree?.paintFlags ?: 0) or android.graphics.Paint.STRIKE_THRU_TEXT_FLAG
-            tvOrigFree?.visibility = View.VISIBLE
-        } else {
-            tvOrigFree?.visibility = View.GONE
-        }
-
-        val promoBadgeFree = findViewById<TextView>(R.id.tvPromoBadgeFree)
-        if (!freeInfo.effectiveBadgeText.isNullOrBlank()) {
-            promoBadgeFree?.text = freeInfo.effectiveBadgeText
-            promoBadgeFree?.visibility = View.VISIBLE
-        } else {
-            promoBadgeFree?.visibility = View.GONE
-        }
-
-        // 2. Set Active Subscription Header & Status Pill
+        // 1. Active Subscription Status Pill
         tvActiveSubscriptionStatus.text = details.statusText
 
         when (details.statusType) {
@@ -327,7 +224,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 tvActiveSubscriptionStatus.setTextColor(Color.parseColor("#475569"))
 
                 val expiredName = details.expiredTierName ?: "PRO"
-                tvExpiredNoticeMessage.text = "Your $expiredName trial has expired. Renew to continue with higher limits."
+                tvExpiredNoticeMessage.text = "Your $expiredName plan has ended. Renew anytime to restore higher limits."
                 layoutExpiredNoticeBox.visibility = View.VISIBLE
             }
             SubscriptionStatusType.FREE_TIER -> {
@@ -338,10 +235,8 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             }
         }
 
-        // VIP Card Visibility Control
-        findViewById<LinearLayout>(R.id.cardTierVip)?.visibility = if (SubscriptionConfig.IS_VIP_VISIBLE) View.VISIBLE else View.GONE
-
-        // 3. Quick Action Buttons on Active Card
+        // 2. Active Card Quick Action Buttons (clean, single-line labels)
+        val manageLabel = if (isManagedByGooglePlay(details)) "MANAGE PLAN" else "CANCEL PLAN"
         when (details.tierId) {
             "pro" -> {
                 imgActiveTierIcon.visibility = View.VISIBLE
@@ -351,7 +246,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 tvActiveTierName.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
 
                 btnActiveUpgradeAction.visibility = if (SubscriptionConfig.IS_VIP_VISIBLE) View.VISIBLE else View.GONE
-                btnActiveUpgradeAction.text = "UPGRADE TO VIP"
+                btnActiveUpgradeAction.text = "UPGRADE PLAN"
                 btnActiveUpgradeAction.setBackgroundResource(R.drawable.bg_button_rect_teal)
                 btnActiveUpgradeAction.setTextColor(Color.WHITE)
                 btnActiveUpgradeAction.setOnClickListener {
@@ -361,31 +256,12 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 }
 
                 btnActiveCancelAction.visibility = View.VISIBLE
-                btnActiveCancelAction.text = if (isManagedByGooglePlay(details)) {
-                    "MANAGE IN GOOGLE PLAY"
-                } else {
-                    "CANCEL SUBSCRIPTION"
-                }
+                btnActiveCancelAction.text = manageLabel
                 btnActiveCancelAction.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
                 btnActiveCancelAction.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
                 btnActiveCancelAction.setOnClickListener {
                     showCancelSubscriptionDialog(details)
                 }
-
-                btnSelectFree.isEnabled = true
-                btnSelectFree.text = "SWITCH TO FREE"
-                btnSelectFree.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
-                btnSelectFree.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
-
-                btnSelectPro.isEnabled = false
-                btnSelectPro.text = "CURRENT PLAN"
-                btnSelectPro.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
-                btnSelectPro.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
-
-                btnSelectVip.isEnabled = true
-                btnSelectVip.text = vipInfo.ctaButtonText ?: "UPGRADE TO VIP (${vipInfo.effectivePriceText}/MO)"
-                btnSelectVip.setBackgroundResource(R.drawable.bg_button_rect_teal)
-                btnSelectVip.setTextColor(Color.WHITE)
             }
             "vip", "vip_multi", "vip_chain" -> {
                 imgActiveTierIcon.visibility = View.VISIBLE
@@ -400,9 +276,8 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                     else -> null
                 }
                 if (nextVipTarget != null && SubscriptionConfig.IS_VIP_VISIBLE) {
-                    val nextVipInfo = SubscriptionManager.getTierInfo(nextVipTarget)
                     btnActiveUpgradeAction.visibility = View.VISIBLE
-                    btnActiveUpgradeAction.text = "UPGRADE TO ${nextVipInfo.name.uppercase()}"
+                    btnActiveUpgradeAction.text = "UPGRADE PLAN"
                     btnActiveUpgradeAction.setBackgroundResource(R.drawable.bg_button_rect_teal)
                     btnActiveUpgradeAction.setTextColor(Color.WHITE)
                     btnActiveUpgradeAction.setOnClickListener {
@@ -413,42 +288,16 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 } else {
                     btnActiveUpgradeAction.visibility = View.GONE
                 }
+
                 btnActiveCancelAction.visibility = View.VISIBLE
-                btnActiveCancelAction.text = if (isManagedByGooglePlay(details)) {
-                    "MANAGE IN GOOGLE PLAY"
-                } else {
-                    "CANCEL SUBSCRIPTION"
-                }
+                btnActiveCancelAction.text = manageLabel
                 btnActiveCancelAction.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
                 btnActiveCancelAction.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
                 btnActiveCancelAction.setOnClickListener {
                     showCancelSubscriptionDialog(details)
                 }
-
-                btnSelectFree.isEnabled = true
-                btnSelectFree.text = "SWITCH TO FREE"
-                btnSelectFree.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
-                btnSelectFree.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
-
-                btnSelectPro.isEnabled = true
-                btnSelectPro.text = proInfo.ctaButtonText ?: "SWITCH TO PRO"
-                btnSelectPro.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
-                btnSelectPro.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
-
-                if (nextVipTarget != null && SubscriptionConfig.IS_VIP_VISIBLE) {
-                    val nextVipInfo = SubscriptionManager.getTierInfo(nextVipTarget)
-                    btnSelectVip.isEnabled = true
-                    btnSelectVip.text = "UPGRADE TO ${nextVipInfo.name.uppercase()} (${nextVipInfo.effectivePriceText}/MO)"
-                    btnSelectVip.setBackgroundResource(R.drawable.bg_button_rect_teal)
-                    btnSelectVip.setTextColor(Color.WHITE)
-                } else {
-                    btnSelectVip.isEnabled = false
-                    btnSelectVip.text = "CURRENT PLAN"
-                    btnSelectVip.setBackgroundResource(R.drawable.bg_button_rect_outline_teal)
-                    btnSelectVip.setTextColor(ContextCompat.getColor(this, R.color.presyo_teal))
-                }
             }
-            else -> { // Free
+            else -> {
                 imgActiveTierIcon.visibility = View.GONE
                 params?.marginStart = 0
                 tvActiveTierName.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
@@ -463,52 +312,221 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                     }
                 }
                 btnActiveCancelAction.visibility = View.GONE
-
-                btnSelectFree.isEnabled = false
-                btnSelectFree.text = freeInfo.ctaButtonText ?: "CURRENT PLAN"
-                btnSelectFree.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
-                btnSelectFree.setTextColor(ContextCompat.getColor(this, R.color.presyo_orange))
-
-                btnSelectPro.isEnabled = true
-                btnSelectPro.text = proInfo.ctaButtonText ?: "UPGRADE TO PRO (${proInfo.effectivePriceText}/MO)"
-                btnSelectPro.setBackgroundResource(R.drawable.bg_solid_button_orange)
-                btnSelectPro.setTextColor(Color.WHITE)
-
-                btnSelectVip.isEnabled = true
-                btnSelectVip.text = vipInfo.ctaButtonText ?: "UPGRADE TO VIP (${vipInfo.effectivePriceText}/MO)"
-                btnSelectVip.setBackgroundResource(R.drawable.bg_button_rect_teal)
-                btnSelectVip.setTextColor(Color.WHITE)
             }
         }
         layoutActiveHeader.layoutParams = params
 
-        renderTierFeatures(R.id.featuresPro, "pro", R.drawable.ic_check_circle_orange, Color.parseColor("#374151"))
-        if (SubscriptionConfig.IS_VIP_VISIBLE) {
-            renderTierFeatures(R.id.featuresVip, "vip", R.drawable.ic_check_circle_teal, Color.parseColor("#1E293B"))
-        }
-        renderTierFeatures(R.id.featuresFree, "free", R.drawable.ic_check_circle_grey, Color.parseColor("#4B5563"))
+        // 3. Dynamically render matching cards for all plans (PRO, VIP Single, VIP Multi, VIP Chain, Free)
+        renderPlanCards(details)
     }
 
-    private fun renderTierFeatures(containerId: Int, tierId: String, checkIconRes: Int, textColor: Int) {
-        val container = findViewById<LinearLayout>(containerId) ?: return
+    private fun renderPlanCards(details: UserSubscriptionDetails) {
+        layoutPlanCardsContainer.removeAllViews()
+        val isGooglePlayMode = SubscriptionConfig.BILLING_MODE == BillingMode.GOOGLE_PLAY_BILLING
+        val currentRank = tierRank(details.tierId)
+
+        val tierIds = if (SubscriptionConfig.IS_VIP_VISIBLE) {
+            listOf("pro", "vip", "vip_multi", "vip_chain", "free")
+        } else {
+            listOf("pro", "free")
+        }
+
+        val inflater = LayoutInflater.from(this)
+        val orangeColor = ContextCompat.getColor(this, R.color.presyo_orange)
+        val tealColor = ContextCompat.getColor(this, R.color.presyo_teal)
+        val darkBlueColor = Color.parseColor("#023047")
+        val slateColor = Color.parseColor("#475569")
+
+        for (tierId in tierIds) {
+            val info = SubscriptionManager.getTierInfo(tierId)
+            val isVip = SubscriptionManager.isVipTier(tierId)
+            val isPro = tierId == "pro"
+            val isFree = tierId == "free"
+            val isCurrent = details.tierId.equals(tierId, ignoreCase = true)
+
+            val cardView = inflater.inflate(R.layout.item_subscription_plan_card, layoutPlanCardsContainer, false)
+            val cardRoot = cardView.findViewById<LinearLayout>(R.id.cardPlanRoot)
+            val imgIcon = cardView.findViewById<ImageView>(R.id.imgPlanIcon)
+            val tvTitle = cardView.findViewById<TextView>(R.id.tvPlanTitle)
+            val tvBadge = cardView.findViewById<TextView>(R.id.tvPlanBadge)
+            val tvPrice = cardView.findViewById<TextView>(R.id.tvPlanPrice)
+            val tvOriginalPrice = cardView.findViewById<TextView>(R.id.tvPlanOriginalPrice)
+            val tvPeriod = cardView.findViewById<TextView>(R.id.tvPlanPeriod)
+            val tvPromoExp = cardView.findViewById<TextView>(R.id.tvPlanPromoExpiration)
+            val tvDesc = cardView.findViewById<TextView>(R.id.tvPlanDesc)
+            val divider = cardView.findViewById<View>(R.id.dividerPlan)
+            val featuresContainer = cardView.findViewById<LinearLayout>(R.id.layoutPlanFeatures)
+            val btnAction = cardView.findViewById<AppCompatButton>(R.id.btnPlanAction)
+
+            // Card container & accent styling
+            val accentColor = when {
+                isVip -> tealColor
+                isPro -> orangeColor
+                else -> orangeColor
+            }
+            cardRoot.setBackgroundResource(
+                when {
+                    isVip -> R.drawable.bg_card_selected_teal
+                    isPro -> R.drawable.bg_card_selected_orange
+                    else -> R.drawable.bg_card_unselected
+                }
+            )
+            divider.setBackgroundColor(
+                Color.parseColor(
+                    when {
+                        isVip -> "#99F6E4"
+                        isPro -> "#FED7AA"
+                        else -> "#E2E8F0"
+                    }
+                )
+            )
+
+            // Icon
+            if (isFree) {
+                imgIcon.visibility = View.GONE
+            } else {
+                imgIcon.visibility = View.VISIBLE
+                imgIcon.setImageResource(if (isVip) R.drawable.icon_vip else R.drawable.icon_pro)
+                imgIcon.clearColorFilter()
+            }
+
+            // Title
+            tvTitle.text = info.name
+            tvTitle.setTextColor(if (isFree) darkBlueColor else accentColor)
+
+            // Live Google Play price in GOOGLE_PLAY_BILLING mode so cards always match Play Store
+            val liveOffer = if (isGooglePlayMode && !isFree) livePlayOffers[tierId] else null
+            val displayPrice: String
+            if (isGooglePlayMode && !isFree) {
+                displayPrice = liveOffer?.formattedPrice ?: run {
+                    val base = info.priceValue
+                    if (base % 1.0 == 0.0) "₱${base.toInt()}" else "₱%.2f".format(Locale.US, base)
+                }
+                tvPrice.text = displayPrice
+                tvPeriod.text = "/ month"
+                tvOriginalPrice.visibility = View.GONE
+                tvPromoExp.visibility = View.GONE
+            } else {
+                displayPrice = info.effectivePriceText
+                tvPrice.text = displayPrice
+                tvPeriod.text = if (isFree) "/ forever" else info.periodText
+                if (info.originalPriceText != null) {
+                    tvOriginalPrice.text = info.originalPriceText
+                    tvOriginalPrice.paintFlags = tvOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                    tvOriginalPrice.visibility = View.VISIBLE
+                } else {
+                    tvOriginalPrice.visibility = View.GONE
+                }
+                if (!info.promoExpirationText.isNullOrBlank()) {
+                    tvPromoExp.text = info.promoExpirationText
+                    tvPromoExp.visibility = View.VISIBLE
+                } else {
+                    tvPromoExp.visibility = View.GONE
+                }
+            }
+            tvPrice.setTextColor(accentColor)
+
+            // Badge chip
+            val badgeText = when {
+                isGooglePlayMode && !liveOffer?.freeTrialLabel.isNullOrBlank() ->
+                    liveOffer?.freeTrialLabel?.uppercase(Locale.US)
+                isVip && info.maxPosStores >= 999999 -> "UNLIMITED POS"
+                isVip && info.maxPosStores == 1 -> "1 POS STORE"
+                isVip && info.maxPosStores > 1 -> "${info.maxPosStores} POS STORES"
+                else -> info.effectiveBadgeText
+            }
+            if (!badgeText.isNullOrBlank()) {
+                tvBadge.text = badgeText
+                tvBadge.setBackgroundResource(
+                    when {
+                        isVip -> R.drawable.bg_promo_chip_teal
+                        isPro -> R.drawable.bg_promo_chip_orange
+                        else -> R.drawable.bg_promo_chip_grey
+                    }
+                )
+                tvBadge.setTextColor(
+                    when {
+                        isVip -> tealColor
+                        isPro -> orangeColor
+                        else -> Color.parseColor("#64748B")
+                    }
+                )
+                tvBadge.visibility = View.VISIBLE
+            } else {
+                tvBadge.visibility = View.GONE
+            }
+
+            // Description & benefits
+            tvDesc.text = info.description
+            val checkRes = when {
+                isVip -> R.drawable.ic_check_circle_teal
+                isPro -> R.drawable.ic_check_circle_orange
+                else -> R.drawable.ic_check_circle_grey
+            }
+            val rowTextColor = if (isFree) slateColor else Color.parseColor("#334155")
+            renderTierFeatures(featuresContainer, tierId, checkRes, rowTextColor)
+
+            // Matching action button
+            val targetRank = tierRank(tierId)
+            if (isCurrent) {
+                btnAction.isEnabled = false
+                btnAction.text = "CURRENT PLAN"
+                btnAction.setBackgroundResource(if (isVip) R.drawable.bg_button_rect_outline_teal else R.drawable.bg_button_rect_outline_orange)
+                btnAction.setTextColor(if (isVip) tealColor else orangeColor)
+                btnAction.setOnClickListener(null)
+            } else if (isFree) {
+                btnAction.isEnabled = true
+                btnAction.text = if (isManagedByGooglePlay(details)) "MANAGE PLAN" else "SWITCH TO FREE"
+                btnAction.setBackgroundResource(R.drawable.bg_button_rect_outline_orange)
+                btnAction.setTextColor(orangeColor)
+                btnAction.setOnClickListener {
+                    showCancelSubscriptionDialog(details)
+                }
+            } else {
+                btnAction.isEnabled = true
+                val upperName = info.name.uppercase(Locale.US)
+                btnAction.text = if (targetRank > currentRank) {
+                    "UPGRADE TO $upperName ($displayPrice/MO)"
+                } else {
+                    "SWITCH TO $upperName ($displayPrice/MO)"
+                }
+                if (targetRank > currentRank) {
+                    btnAction.setBackgroundResource(if (isVip) R.drawable.bg_button_rect_teal else R.drawable.bg_solid_button_orange)
+                    btnAction.setTextColor(Color.WHITE)
+                } else {
+                    btnAction.setBackgroundResource(if (isVip) R.drawable.bg_button_rect_outline_teal else R.drawable.bg_button_rect_outline_orange)
+                    btnAction.setTextColor(if (isVip) tealColor else orangeColor)
+                }
+                btnAction.setOnClickListener {
+                    SubscriptionPaywallDialog.show(this, tierId) {
+                        loadSubscriptionData(showShimmer = false)
+                    }
+                }
+            }
+
+            layoutPlanCardsContainer.addView(cardView)
+        }
+    }
+
+    private fun renderTierFeatures(container: LinearLayout, tierId: String, checkIconRes: Int, textColor: Int) {
         container.removeAllViews()
 
         val info = SubscriptionManager.getTierInfo(tierId)
         val isVip = SubscriptionManager.isVipTier(tierId)
         val isPro = tierId == "pro"
-        val tierLabelColor = if (isVip) {
-            ContextCompat.getColor(this, R.color.presyo_teal)
-        } else if (isPro) {
-            ContextCompat.getColor(this, R.color.presyo_orange)
-        } else {
-            Color.parseColor("#4B5563")
+        val tierLabelColor = when {
+            isVip -> ContextCompat.getColor(this, R.color.presyo_teal)
+            isPro -> ContextCompat.getColor(this, R.color.presyo_orange)
+            else -> Color.parseColor("#475569")
         }
 
-        // 1. Merchant Features
         val rawMerchant = mutableListOf<String>()
         if (info.merchantBenefits.isNotEmpty()) {
             rawMerchant.addAll(info.merchantBenefits)
         } else {
+            if (isVip && info.maxPosStores > 0) {
+                rawMerchant.add(SubscriptionManager.formatPosSlotsLabel(info.maxPosStores))
+            }
             rawMerchant.add(if (info.storeLimit > 900) "Unlimited Stores" else "Up to ${info.storeLimit} Stores")
             rawMerchant.add(if (info.membersPerStoreLimit > 900) "Unlimited staff / store" else "${info.membersPerStoreLimit} staff / store")
             rawMerchant.add(if (info.itemsPerStoreLimit > 9000) "Unlimited items / store" else "${info.itemsPerStoreLimit} items / store")
@@ -525,7 +543,6 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             if (clean.isNotEmpty()) clean else null
         }
 
-        // 2. Customer & Suki Features
         val rawCustomer = mutableListOf<String>()
         if (info.customerBenefits.isNotEmpty()) {
             rawCustomer.addAll(info.customerBenefits)
@@ -549,15 +566,14 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 text = title
                 setTextColor(tierLabelColor)
                 textSize = 12f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                val params = LinearLayout.LayoutParams(
+                typeface = Typeface.DEFAULT_BOLD
+                layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
                     topMargin = if (isFirst) 0 else (12 * density).toInt()
                     bottomMargin = (4 * density).toInt()
                 }
-                layoutParams = params
             }
             container.addView(tvHeader)
         }
@@ -565,14 +581,13 @@ class SubscriptionStatusActivity : AppCompatActivity() {
         fun addBenefitRow(featureText: String) {
             val rowLayout = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                val params = LinearLayout.LayoutParams(
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
                     topMargin = (6 * density).toInt()
                 }
-                layoutParams = params
             }
 
             val checkIcon = ImageView(this).apply {
@@ -582,18 +597,17 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             }
 
             val tv = TextView(this).apply {
-                val tvParams = LinearLayout.LayoutParams(
+                layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply {
                     marginStart = (9 * density).toInt()
                 }
-                layoutParams = tvParams
                 text = featureText
                 setTextColor(textColor)
                 textSize = 13f
                 if (featureText.contains("Unlimited", ignoreCase = true) || isVip) {
-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    typeface = Typeface.DEFAULT_BOLD
                 }
             }
 
@@ -627,8 +641,8 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                     emptyList()
                 }
 
-                val ownedUserStores = userStores.filter { 
-                    it["role"]?.jsonPrimitive?.contentOrNull?.equals("owner", ignoreCase = true) == true 
+                val ownedUserStores = userStores.filter {
+                    it["role"]?.jsonPrimitive?.contentOrNull?.equals("owner", ignoreCase = true) == true
                 }
 
                 val storeIds = if (ownedUserStores.isNotEmpty()) {
@@ -643,7 +657,7 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 }
 
                 if (ownedStoresCount > 0) {
-                    maxStaffInAStore = 1 // Store owner counts as at least 1 staff member
+                    maxStaffInAStore = 1
                 }
 
                 for (sId in storeIds) {
@@ -667,11 +681,10 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                         }
                     } catch (_: Exception) {}
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 ownedStoresCount = 0
             }
 
-            // 1. Owned Stores
             val isStoreUnlimited = tier.storeLimit >= 999999 || SubscriptionManager.isVipTier(tier.id)
             if (isStoreUnlimited) {
                 tvStatStoresVal.text = "$ownedStoresCount / Unlimited"
@@ -682,7 +695,6 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 progressStores.progress = pct
             }
 
-            // 2. Items per Store
             val isItemsUnlimited = tier.itemsPerStoreLimit >= 999999 || SubscriptionManager.isVipTier(tier.id)
             if (isItemsUnlimited) {
                 tvStatItemsVal.text = "$maxItemsInAStore / Unlimited"
@@ -693,7 +705,6 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 progressItems.progress = pct
             }
 
-            // 3. Staff Members per Store
             val isMembersUnlimited = tier.membersPerStoreLimit >= 999999 || SubscriptionManager.isVipTier(tier.id)
             if (isMembersUnlimited) {
                 tvStatMembersVal.text = "$maxStaffInAStore / Unlimited"
@@ -704,7 +715,6 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 progressMembers.progress = pct
             }
 
-            // 4. Daily AI Parser Quota
             val isAiUnlimited = tier.aiQuotaDaily >= 999999
             if (isAiUnlimited) {
                 val usedAi = SubscriptionManager.getDailyUsage(this, uid, SubscriptionManager.DailyQuotaType.AI_PARSE)
@@ -717,7 +727,6 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 progressAi.progress = pct
             }
 
-            // 5. Photo Scans Quota
             val isPhotoUnlimited = tier.photoScansQuotaDaily >= 999999
             if (isPhotoUnlimited) {
                 val usedPhoto = SubscriptionManager.getDailyUsage(this, uid, SubscriptionManager.DailyQuotaType.PHOTO_SCAN)
@@ -730,7 +739,6 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 progressPhoto.progress = pct
             }
 
-            // 6. Daily Internet Search Quota
             val isSearchUnlimited = tier.internetSearchQuota >= 999999 || SubscriptionManager.isVipTier(tier.id)
             if (isSearchUnlimited) {
                 val usedSearch = SubscriptionManager.getDailyUsage(this, uid, SubscriptionManager.DailyQuotaType.INTERNET_SEARCH)
@@ -760,13 +768,13 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             val productId = details.googlePlayProductId ?: details.tierInfo.resolvePlayProductId()
             ReusableDialogHelper.showCustomDialog(
                 context = this,
-                title = "Manage in Google Play",
-                message = "Your $tierName subscription is billed through Google Play. You can pause, change payment method, or cancel anytime in Google Play subscriptions.",
-                positiveButtonText = "Open Google Play",
+                title = "Manage Plan",
+                message = "Your $tierName subscription is managed through Google Play. You can pause, change payment method, or cancel anytime in Google Play.",
+                positiveButtonText = "OPEN PLAY",
                 positiveAction = {
                     GooglePlayBillingManager.openGooglePlayManageSubscriptions(this, productId)
                 },
-                negativeButtonText = "Close"
+                negativeButtonText = "CLOSE"
             )
             return
         }
@@ -779,13 +787,13 @@ class SubscriptionStatusActivity : AppCompatActivity() {
 
         ReusableDialogHelper.showCustomDialog(
             context = this,
-            title = "Cancel Subscription",
+            title = "Cancel Plan",
             message = message,
-            positiveButtonText = "Confirm",
+            positiveButtonText = "CONFIRM",
             positiveAction = {
                 processSubscriptionCancel()
             },
-            negativeButtonText = "Keep Plan"
+            negativeButtonText = "KEEP PLAN"
         )
     }
 
@@ -800,15 +808,15 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                     fetchLiveCapacityUsage(currentDetails.tierInfo)
                     Toast.makeText(
                         this@SubscriptionStatusActivity,
-                        "Subscription cancelled. Switched to Free tier.",
+                        "Plan canceled. Switched to Free tier.",
                         Toast.LENGTH_SHORT
                     ).show()
                 } else {
-                    Toast.makeText(this@SubscriptionStatusActivity, "Unable to cancel subscription. Please try again later.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this@SubscriptionStatusActivity, "Unable to cancel plan right now.", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) return@launch
-                Toast.makeText(this@SubscriptionStatusActivity, "Unable to cancel subscription. Please try again later.", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@SubscriptionStatusActivity, "Unable to cancel plan right now.", Toast.LENGTH_SHORT).show()
             } finally {
                 LoadingOverlayHelper.hide(loadingOverlay)
             }

@@ -6,13 +6,12 @@
     android:layout_height="match_parent"
     android:paddingHorizontal="4dp"
     android:paddingTop="0dp"
-    android:paddingBottom="8dp">
+    android:paddingBottom="6dp">
 
     <LinearLayout
         android:id="@+id/cardContainer"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top"
+        android:layout_height="match_parent"
         android:background="@drawable/bg_paywall_card_pro"
         android:elevation="3dp"
         android:orientation="vertical"
@@ -20,7 +19,7 @@
         android:paddingTop="14dp"
         android:paddingBottom="14dp">
 
-        <!-- Top Header Row: Icon, Title, Price, Period, Expiration & Promo Badge -->
+        <!-- Top Header Row: Icon + Two-Row Title/Badge & Full-Width Price -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -29,8 +28,8 @@
 
             <ImageView
                 android:id="@+id/imgCardTierIcon"
-                android:layout_width="38dp"
-                android:layout_height="38dp"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
                 android:contentDescription="Tier Icon"
                 android:src="@drawable/icon_pro" />
 
@@ -41,38 +40,67 @@
                 android:layout_weight="1"
                 android:orientation="vertical">
 
-                <TextView
-                    android:id="@+id/tvCardTierTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:textColor="@color/presyo_orange"
-                    android:textSize="18sp"
-                    android:textStyle="bold"
-                    tools:text="PRO Tier" />
-
+                <!-- Row 1: Tier Name + Promo/Cycle Badge -->
                 <LinearLayout
-                    android:layout_width="wrap_content"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
                     android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/tvCardTierTitle"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:textColor="@color/presyo_orange"
+                        android:textSize="17sp"
+                        android:textStyle="bold"
+                        tools:text="VIP Multi" />
+
+                    <TextView
+                        android:id="@+id/tvCardPromoBadge"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:background="@drawable/bg_promo_chip_orange"
+                        android:maxLines="1"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="3dp"
+                        android:textColor="@color/presyo_orange"
+                        android:textSize="9.5sp"
+                        android:textStyle="bold"
+                        android:visibility="gone"
+                        tools:text="YEARLY SAVE" />
+                </LinearLayout>
+
+                <!-- Row 2: Full-Width Price + Original Strike Price + Period (never shrinks/wraps) -->
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:gravity="bottom"
                     android:orientation="horizontal">
 
                     <TextView
                         android:id="@+id/tvCardEffectivePrice"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
+                        android:maxLines="1"
                         android:textColor="@color/presyo_orange"
-                        android:textSize="22sp"
+                        android:textSize="20sp"
                         android:textStyle="bold"
-                        tools:text="₱50" />
+                        tools:text="₱3,000.00" />
 
                     <TextView
                         android:id="@+id/tvCardOriginalPrice"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="6dp"
+                        android:maxLines="1"
                         android:textColor="#94A3B8"
-                        android:textSize="13sp"
+                        android:textSize="12sp"
                         android:visibility="gone"
                         tools:text="₱99" />
 
@@ -81,6 +109,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginStart="4dp"
+                        android:maxLines="1"
                         android:text="/ month"
                         android:textColor="#64748B"
                         android:textSize="12sp"
@@ -91,26 +120,15 @@
                     android:id="@+id/tvCardPromoExpiration"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
+                    android:layout_marginTop="2dp"
+                    android:maxLines="1"
+                    android:ellipsize="end"
                     android:textColor="#64748B"
                     android:textSize="10.5sp"
                     android:textStyle="bold"
                     android:visibility="gone"
                     tools:text="Special offer valid until Nov 30, 2026" />
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/tvCardPromoBadge"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:background="@drawable/bg_promo_chip_orange"
-                android:paddingHorizontal="8dp"
-                android:paddingVertical="3dp"
-                android:textColor="@color/presyo_orange"
-                android:textSize="10sp"
-                android:textStyle="bold"
-                android:visibility="gone"
-                tools:text="+ 50% OFF" />
         </LinearLayout>
 
         <!-- Description -->
@@ -129,24 +147,32 @@
             android:layout_width="match_parent"
             android:layout_height="1dp"
             android:layout_marginTop="8dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginBottom="6dp"
             android:background="#FED7AA" />
 
-        <!-- Benefits Checkmarks List Container -->
-        <LinearLayout
-            android:id="@+id/layoutCardBenefitsContainer"
+        <!-- Scrollable Benefits Container so View Full Benefits never clips -->
+        <ScrollView
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-            <!-- Dynamically populated up to 14 checks -->
-        </LinearLayout>
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:fadeScrollbars="true"
+            android:overScrollMode="never"
+            android:scrollbars="none">
+
+            <LinearLayout
+                android:id="@+id/layoutCardBenefitsContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingBottom="4dp" />
+        </ScrollView>
 
         <!-- View Full Benefits Button -->
         <TextView
             android:id="@+id/btnCardViewFullBenefits"
             android:layout_width="match_parent"
-            android:layout_height="38dp"
-            android:layout_marginTop="10dp"
+            android:layout_height="36dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/bg_paywall_btn_view_benefits"
             android:gravity="center"
             android:text="View full benefits"

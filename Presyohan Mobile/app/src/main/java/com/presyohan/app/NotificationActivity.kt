@@ -310,6 +310,7 @@ class NotificationActivity : AppCompatActivity() {
             "store_deleted" -> "Store Deleted"
             "store_visibility_changed" -> "Updated Store Status"
             "clone_price_complete" -> "Clone Price Complete"
+            "subscription_update" -> "Subscription Update"
             else -> dbType.ifEmpty { null }
         }
         
@@ -757,6 +758,11 @@ class NotificationActivity : AppCompatActivity() {
     }
     
     private fun handleViewStore(notification: Notification) {
+        if (notification.type == "Subscription Update" || notification.type == "subscription_update") {
+            startActivity(Intent(this, SubscriptionStatusActivity::class.java))
+            return
+        }
+
         if (notification.type == "Support Reply" || notification.type == "support_reply") {
             val intent = Intent(this, ContactUsActivity::class.java)
             startActivity(intent)

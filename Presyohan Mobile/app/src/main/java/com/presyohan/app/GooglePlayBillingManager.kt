@@ -336,11 +336,36 @@ object GooglePlayBillingManager {
             }
 
             // Check if the user already holds an active Google Play subscription for seamless proration upgrade/downgrade
-            // (including switching between Monthly and Yearly base plans on the same product)
+            // (including switching between Monthly and Yearly base plans on the same product).
+            // Guard: if the user already owns this EXACT product AND same billing cycle, restore/sync cleanly
+            // instead of sending a duplicate replacement request that Google Play rejects.
             val existingPurchases = queryActiveSubPurchases(client)
             val activeSub = existingPurchases.firstOrNull {
                 it.purchaseState == Purchase.PurchaseState.PURCHASED &&
                     it.products.firstOrNull() != null
+            }
+
+            if (activeSub != null && activeSub.products.first().equals(offer.productId, ignoreCase = true)) {
+                val activeBasePlan = runCatching { SupabaseAuthService.getUserProfile()?.google_play_base_plan_id }.getOrNull()
+                val sameBasePlan = activeBasePlan.isNullOrBlank() ||
+                    activeBasePlan.equals(offer.basePlanId, ignoreCase = true)
+                if (sameBasePlan) {
+                    val verifyRes = verifyPurchaseWithServer(activity, activeSub, offer.priceAmount, offer.currencyCode)
+                    if (verifyRes.isSuccess) {
+                        val syncedTier = verifyRes.getOrDefault(tierId.lowercase(Locale.US))
+                        runCatching { SubscriptionManager.fetchUserSubscriptionDetails(activity) }
+                        onResult(
+                            Result.success(
+                                PurchaseOutcome(
+                                    tierId = syncedTier,
+                                    isPending = false,
+                                    message = "Your active Google Play plan has been synced."
+                                )
+                            )
+                        )
+                        return@launch
+                    }
+                }
             }
 
             val productParamsBuilder = BillingFlowParams.ProductDetailsParams.newBuilder()

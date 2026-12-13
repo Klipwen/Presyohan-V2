@@ -28,6 +28,46 @@ function toGoogleMoney(amountPhp: number, currencyCode = "PHP"): MoneyObj {
   return money;
 }
 
+interface ConvertedRegionResult {
+  convertedRegionPrices: Record<string, { regionCode?: string; price?: MoneyObj }>;
+  convertedOtherRegionsPrice?: { usdPrice?: MoneyObj; eurPrice?: MoneyObj };
+  regionVersion?: string;
+}
+
+async function fetchConvertedRegionPrices(
+  packageName: string,
+  accessToken: string,
+  price: MoneyObj
+): Promise<ConvertedRegionResult> {
+  const url =
+    `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/` +
+    `${encodeURIComponent(packageName)}/pricing:convertRegionPrices`;
+
+  const resp = await fetch(url, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ price }),
+  });
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const msg = data?.error?.message || JSON.stringify(data);
+    throw new Error(`Google Play convertRegionPrices failed (${resp.status}): ${msg}`);
+  }
+
+  return {
+    convertedRegionPrices: (data?.convertedRegionPrices || {}) as Record<
+      string,
+      { regionCode?: string; price?: MoneyObj }
+    >,
+    convertedOtherRegionsPrice: data?.convertedOtherRegionsPrice,
+    regionVersion: data?.regionVersion?.version || data?.regionsVersion?.version,
+  };
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -127,6 +167,8 @@ Deno.serve(async (req: Request) => {
 
     const basePlans = Array.isArray(subscription.basePlans) ? subscription.basePlans : [];
     const updatedPlans: Array<{ planId: string; price: number }> = [];
+    let liveRegionsVersion: string =
+      subscription?.regionsVersion?.version || "";
 
     for (const plan of basePlans) {
       const pid = String(plan.basePlanId || "");
@@ -139,21 +181,68 @@ Deno.serve(async (req: Request) => {
 
       if (newPrice == null) continue;
 
-      const money = toGoogleMoney(newPrice, currencyCode);
-      const configs = Array.isArray(plan.regionalConfigs) ? plan.regionalConfigs : [];
-      const existingCfg = configs.find(
-        (c: Record<string, unknown>) => String(c.regionCode || "").toUpperCase() === regionCode
-      );
-      if (existingCfg) {
-        existingCfg.price = money;
-      } else {
-        configs.push({
-          regionCode,
-          newSubscriberAvailability: true,
-          price: money,
+      const targetMoney = toGoogleMoney(newPrice, currencyCode);
+      const converted = await fetchConvertedRegionPrices(packageName, accessToken, targetMoney);
+      if (converted.regionVersion) {
+        liveRegionsVersion = converted.regionVersion;
+      }
+
+      const existingConfigs = Array.isArray(plan.regionalConfigs) ? plan.regionalConfigs : [];
+      const existingAvail = new Map<string, boolean>();
+      let anyEnabled = false;
+      for (const cfg of existingConfigs) {
+        const rc = String((cfg as Record<string, unknown>).regionCode || "").toUpperCase();
+        if (!rc) continue;
+        const avail = Boolean((cfg as Record<string, unknown>).newSubscriberAvailability ?? true);
+        existingAvail.set(rc, avail);
+        if (avail) anyEnabled = true;
+      }
+      const defaultAvail = existingAvail.size > 0 ? anyEnabled : true;
+
+      const nextConfigs: Array<Record<string, unknown>> = [];
+      let hasPrimaryRegion = false;
+
+      for (const [rcKey, entry] of Object.entries(converted.convertedRegionPrices)) {
+        const code = String(entry?.regionCode || rcKey || "").toUpperCase();
+        if (!code) continue;
+        const priceObj = code === regionCode ? targetMoney : entry?.price;
+        if (!priceObj) continue;
+        if (code === regionCode) hasPrimaryRegion = true;
+        nextConfigs.push({
+          regionCode: code,
+          newSubscriberAvailability:
+            code === regionCode
+              ? true
+              : existingAvail.has(code)
+              ? existingAvail.get(code)
+              : defaultAvail,
+          price: priceObj,
         });
       }
-      plan.regionalConfigs = configs;
+
+      if (!hasPrimaryRegion) {
+        nextConfigs.push({
+          regionCode,
+          newSubscriberAvailability: true,
+          price: targetMoney,
+        });
+      }
+
+      plan.regionalConfigs = nextConfigs;
+
+      if (
+        converted.convertedOtherRegionsPrice?.usdPrice &&
+        converted.convertedOtherRegionsPrice?.eurPrice
+      ) {
+        plan.otherRegionsConfig = {
+          usdPrice: converted.convertedOtherRegionsPrice.usdPrice,
+          eurPrice: converted.convertedOtherRegionsPrice.eurPrice,
+          newSubscriberAvailability: Boolean(
+            plan.otherRegionsConfig?.newSubscriberAvailability ?? defaultAvail
+          ),
+        };
+      }
+
       updatedPlans.push({ planId: pid, price: newPrice });
     }
 
@@ -166,8 +255,8 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // 4. Patch subscription basePlans in Play Console
-    const regionsVersion = subscription?.regionsVersion?.version || "2022/02";
+    // 4. Patch subscription basePlans in Play Console using Google's live regionVersion
+    const regionsVersion = liveRegionsVersion || "2022/02";
     const patchUrl =
       `${subUrl}?updateMask=basePlans&regionsVersion.version=${encodeURIComponent(regionsVersion)}`;
 
@@ -237,6 +326,7 @@ Deno.serve(async (req: Request) => {
       tier_id: tierId,
       product_id: productId,
       region_code: regionCode,
+      regions_version: regionsVersion,
       updated_plans: updatedPlans,
       migrations: migrationResults,
       synced_at: syncedAt,
