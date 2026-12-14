@@ -480,6 +480,17 @@ export default function Announcements() {
                   } else if (val === 'wizard') {
                     setTitle('Multi-step Slides');
                     setContent('Read through the slides.');
+                  } else if (val === 'version_check') {
+                    if (!title.trim() || title === 'Multi-step Slides' || title === 'Rate our App' || title === 'Got any questions or feedback?') {
+                      setTitle('Update Available');
+                    }
+                    if (!content.trim() || content === 'Read through the slides.' || content === 'How is your experience?' || content === 'Tell us what we can improve about the app to make your experience better') {
+                      setContent('A new version of Presyohan is available on Google Play.');
+                    }
+                    setButtonLabel('Update Now');
+                    if (!templateData.download_url) {
+                      updateTemplateField('download_url', 'https://play.google.com/store/apps/details?id=com.presyohan.app');
+                    }
                   }
                 }}
               >
@@ -487,6 +498,7 @@ export default function Announcements() {
                 <option value="feedback">Feedback Form (Input comments + Contact Us navigation)</option>
                 <option value="star_ratings">App Star Ratings (Interactive stars + comment input)</option>
                 <option value="wizard">Slides Carousel / Survey (Single or Multi-step)</option>
+                <option value="version_check">Version Update / Force Upgrade (Target older app versions)</option>
                 <option value="maintenance">Scheduled Maintenance (Requires client shutdown)</option>
               </select>
 
@@ -963,7 +975,7 @@ export default function Announcements() {
                         type="text"
                         className="admin-search-input"
                         style={{ paddingLeft: '8px', height: '34px', fontSize: '0.85rem', backgroundColor: '#ffffff' }}
-                        placeholder="e.g. 3.2.0"
+                        placeholder="e.g. 6.0.1"
                         value={templateData.version_name || ''}
                         onChange={(e) => updateTemplateField('version_name', e.target.value)}
                       />
@@ -974,7 +986,7 @@ export default function Announcements() {
                         type="number"
                         className="admin-search-input"
                         style={{ paddingLeft: '8px', height: '34px', fontSize: '0.85rem', backgroundColor: '#ffffff' }}
-                        placeholder="e.g. 32"
+                        placeholder="e.g. 100"
                         value={templateData.version_code || ''}
                         onChange={(e) => updateTemplateField('version_code', parseInt(e.target.value) || '')}
                       />
@@ -1003,12 +1015,12 @@ export default function Announcements() {
                     </label>
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Direct APK Download URL</label>
+                    <label style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>Google Play Store / Download URL</label>
                     <input
                       type="text"
                       className="admin-search-input"
                       style={{ paddingLeft: '8px', height: '34px', fontSize: '0.85rem', backgroundColor: '#ffffff' }}
-                      placeholder="https://direct-link-to-apk.apk"
+                      placeholder="https://play.google.com/store/apps/details?id=com.presyohan.app"
                       value={templateData.download_url || ''}
                       onChange={(e) => updateTemplateField('download_url', e.target.value)}
                     />
@@ -1227,7 +1239,7 @@ export default function Announcements() {
             </div>
 
             {/* Default actions label config */}
-            {templateType !== 'star_ratings' && templateType !== 'maintenance' && (
+            {templateType !== 'star_ratings' && templateType !== 'maintenance' && templateType !== 'version_check' && (
               <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: '12px' }}>
                 <div>
                   <label style={{ display: 'block', fontSize: '0.75rem', fontWeight: 800, color: '#475569', marginBottom: '6px', letterSpacing: '0.5px' }}>
