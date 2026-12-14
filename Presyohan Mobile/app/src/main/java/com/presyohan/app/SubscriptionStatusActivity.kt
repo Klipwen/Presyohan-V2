@@ -410,47 +410,32 @@ class SubscriptionStatusActivity : AppCompatActivity() {
             tvTitle.text = info.name
             tvTitle.setTextColor(if (isFree) darkBlueColor else accentColor)
 
-            // Live Google Play price in GOOGLE_PLAY_BILLING mode so cards always match Play Store
+            // Unified Play + Admin display model (matches Paywall & Full Benefits 100%)
             val liveOffer = if (isGooglePlayMode && !isFree) livePlayOffers[tierId] else null
-            val displayPrice: String
-            if (isGooglePlayMode && !isFree) {
-                displayPrice = liveOffer?.formattedPrice ?: run {
-                    val base = info.priceValue
-                    if (base % 1.0 == 0.0) "₱${base.toInt()}" else "₱%.2f".format(Locale.US, base)
-                }
-                tvPrice.text = displayPrice
-                tvPeriod.text = "/ month"
-                tvOriginalPrice.visibility = View.GONE
-                tvPromoExp.visibility = View.GONE
+            val display = SubscriptionManager.resolvePlanDisplay(
+                tier = info,
+                liveOffer = liveOffer,
+                isYearly = false
+            )
+            tvPrice.text = display.priceText
+            tvPeriod.text = display.periodText
+            if (!display.strikethroughPriceText.isNullOrBlank()) {
+                tvOriginalPrice.text = display.strikethroughPriceText
+                tvOriginalPrice.paintFlags = tvOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                tvOriginalPrice.visibility = View.VISIBLE
             } else {
-                displayPrice = info.effectivePriceText
-                tvPrice.text = displayPrice
-                tvPeriod.text = if (isFree) "/ forever" else info.periodText
-                if (info.originalPriceText != null) {
-                    tvOriginalPrice.text = info.originalPriceText
-                    tvOriginalPrice.paintFlags = tvOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-                    tvOriginalPrice.visibility = View.VISIBLE
-                } else {
-                    tvOriginalPrice.visibility = View.GONE
-                }
-                if (!info.promoExpirationText.isNullOrBlank()) {
-                    tvPromoExp.text = info.promoExpirationText
-                    tvPromoExp.visibility = View.VISIBLE
-                } else {
-                    tvPromoExp.visibility = View.GONE
-                }
+                tvOriginalPrice.visibility = View.GONE
+            }
+            if (!display.promoSubtitle.isNullOrBlank()) {
+                tvPromoExp.text = display.promoSubtitle
+                tvPromoExp.visibility = View.VISIBLE
+            } else {
+                tvPromoExp.visibility = View.GONE
             }
             tvPrice.setTextColor(accentColor)
 
-            // Badge chip
-            val badgeText = when {
-                isGooglePlayMode && !liveOffer?.freeTrialLabel.isNullOrBlank() ->
-                    liveOffer?.freeTrialLabel?.uppercase(Locale.US)
-                isVip && info.maxPosStores >= 999999 -> "UNLIMITED POS"
-                isVip && info.maxPosStores == 1 -> "1 POS STORE"
-                isVip && info.maxPosStores > 1 -> "${info.maxPosStores} POS STORES"
-                else -> info.effectiveBadgeText
-            }
+            // Badge chip (follows Web Admin badge on PRO, VIP, VIP Multi, and VIP Chain)
+            val badgeText = display.badgeText
             if (!badgeText.isNullOrBlank()) {
                 tvBadge.text = badgeText
                 tvBadge.setBackgroundResource(
@@ -500,13 +485,12 @@ class SubscriptionStatusActivity : AppCompatActivity() {
                 }
             } else {
                 btnAction.isEnabled = true
-                val upperName = info.name.uppercase(Locale.US)
-                btnAction.text = if (targetRank > currentRank) {
-                    "UPGRADE TO $upperName ($displayPrice/MO)"
-                } else {
-                    "SWITCH TO $upperName ($displayPrice/MO)"
-                }
-                if (targetRank > currentRank) {
+                val isDowngrade = targetRank < currentRank
+                btnAction.text = SubscriptionManager.resolveCtaLabel(
+                    tier = info,
+                    isDowngrade = isDowngrade
+                )
+                if (!isDowngrade) {
                     btnAction.setBackgroundResource(if (isVip) R.drawable.bg_button_rect_teal else R.drawable.bg_solid_button_orange)
                     btnAction.setTextColor(Color.WHITE)
                 } else {

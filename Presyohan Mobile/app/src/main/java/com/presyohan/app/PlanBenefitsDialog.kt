@@ -18,7 +18,12 @@ import androidx.core.content.ContextCompat
 
 object PlanBenefitsDialog {
 
-    fun show(context: Context, tierId: String): Dialog {
+    fun show(
+        context: Context,
+        tierId: String,
+        liveOffer: GooglePlayBillingManager.LivePlayOffer? = null,
+        isYearly: Boolean = false
+    ): Dialog {
         val dialog = Dialog(context, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen)
         val view = LayoutInflater.from(context).inflate(R.layout.dialog_plan_benefits, null)
         dialog.setContentView(view)
@@ -58,22 +63,28 @@ object PlanBenefitsDialog {
         imgTierIcon.setImageResource(if (isVip) R.drawable.icon_vip else R.drawable.icon_pro)
         imgTierIcon.clearColorFilter()
 
+        val display = SubscriptionManager.resolvePlanDisplay(
+            tier = info,
+            liveOffer = liveOffer,
+            isYearly = isYearly
+        )
+
         tvTierTitle.text = "${info.name} Full Benefits"
         tvTierTitle.setTextColor(primaryColor)
 
-        tvEffectivePrice.text = "${info.effectivePriceText} ${info.periodText}"
+        tvEffectivePrice.text = "${display.priceText} ${display.periodText}"
         tvEffectivePrice.setTextColor(primaryColor)
 
-        if (info.originalPriceText != null) {
-            tvOriginalPrice.text = info.originalPriceText
+        if (!display.strikethroughPriceText.isNullOrBlank()) {
+            tvOriginalPrice.text = display.strikethroughPriceText
             tvOriginalPrice.paintFlags = tvOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
             tvOriginalPrice.visibility = View.VISIBLE
         } else {
             tvOriginalPrice.visibility = View.GONE
         }
 
-        if (!info.effectiveBadgeText.isNullOrBlank()) {
-            tvPromoBadge.text = info.effectiveBadgeText
+        if (!display.badgeText.isNullOrBlank()) {
+            tvPromoBadge.text = display.badgeText
             tvPromoBadge.setBackgroundResource(if (isVip) R.drawable.bg_promo_chip_teal else R.drawable.bg_promo_chip_orange)
             tvPromoBadge.setTextColor(primaryColor)
             tvPromoBadge.visibility = View.VISIBLE
@@ -81,8 +92,8 @@ object PlanBenefitsDialog {
             tvPromoBadge.visibility = View.GONE
         }
 
-        if (!info.promoExpirationText.isNullOrBlank()) {
-            tvPromoExpiration.text = info.promoExpirationText
+        if (!display.promoSubtitle.isNullOrBlank()) {
+            tvPromoExpiration.text = display.promoSubtitle
             tvPromoExpiration.visibility = View.VISIBLE
         } else {
             tvPromoExpiration.visibility = View.GONE

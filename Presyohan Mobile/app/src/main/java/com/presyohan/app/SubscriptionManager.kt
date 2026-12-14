@@ -39,6 +39,7 @@ data class SubscriptionTierDbRow(
     val play_monthly_plan_id: String? = null,
     val play_yearly_plan_id: String? = null,
     val active_play_offer_id: String? = null,
+    val last_play_sync_at: String? = null,
     val discount_percent: Double = 0.0,
     val promo_price: Double? = null,
     val promo_badge: String? = null,
@@ -128,12 +129,17 @@ data class SubscriptionTierInfo(
     val googlePlayProductId: String? = null,
     val playMonthlyPlanId: String? = null,
     val playYearlyPlanId: String? = null,
-    val activePlayOfferId: String? = null
+    val activePlayOfferId: String? = null,
+    val lastPlaySyncAt: String? = null
 ) {
     val photoScansPerDay: Int get() = photoScansQuotaDaily
     val isPromoActive: Boolean
         get() {
-            val hasPromoConfig = (discountPercent > 0.0) || (promoPrice != null && promoPrice > 0.0) || (trialDays > 0) || !promoBadge.isNullOrBlank()
+            val hasPromoConfig = (discountPercent > 0.0) ||
+                (promoPrice != null && promoPrice > 0.0) ||
+                (trialDays > 0) ||
+                !promoBadge.isNullOrBlank() ||
+                !promoExpiryLabel.isNullOrBlank()
             if (!hasPromoConfig) return false
 
             val now = System.currentTimeMillis()
@@ -556,15 +562,15 @@ object SubscriptionManager {
                 allowPdfExport = db?.has_pdf_export ?: false,
                 allowNotesExport = db?.has_notes_export ?: true,
                 hasPrioritySupport = db?.has_priority_support ?: false,
-                description = "Ideal for micro sari-sari stores & single vendors.",
+                description = db?.description?.takeIf { it.isNotBlank() } ?: "Ideal for micro sari-sari stores & single vendors.",
                 iconRes = 0,
                 priceValue = db?.price ?: 0.0,
                 trialDays = db?.trial_days ?: 0,
-                merchantBenefits = db?.merchant_benefits ?: listOf("1 Store Branch", "3 Staffs / Store", "10 Categories / Store", "100 Items / Store", "3 AI Parses / day", "Convert as Notes"),
-                customerBenefits = db?.customer_benefits ?: listOf("Suking Tindahan Partners: 5 Partners", "Presyohan Store Limit: 5 Stores", "Internet Search Quota: 3 Searches / day"),
+                merchantBenefits = db?.merchant_benefits?.takeIf { it.isNotEmpty() } ?: listOf("1 Store Branch", "3 Staffs / Store", "10 Categories / Store", "100 Items / Store", "3 AI Parses / day", "Convert as Notes"),
+                customerBenefits = db?.customer_benefits?.takeIf { it.isNotEmpty() } ?: listOf("Suking Tindahan Partners: 5 Partners", "Presyohan Store Limit: 5 Stores", "Internet Search Quota: 3 Searches / day"),
                 discountPercent = db?.discount_percent ?: 0.0,
                 promoPrice = db?.promo_price,
-                promoBadge = db?.promo_badge ?: "BASIC PLAN",
+                promoBadge = if (db != null) db.promo_badge?.takeIf { it.isNotBlank() } else "BASIC PLAN",
                 promoStartAt = db?.promo_start_at,
                 promoEndAt = db?.promo_end_at,
                 promoExpiryLabel = db?.promo_expiry_label,
@@ -597,15 +603,15 @@ object SubscriptionManager {
                 allowPdfExport = db?.has_pdf_export ?: true,
                 allowNotesExport = db?.has_notes_export ?: true,
                 hasPrioritySupport = db?.has_priority_support ?: false,
-                description = "Ideal for growing single & multi-branch retail stores.",
+                description = db?.description?.takeIf { it.isNotBlank() } ?: "Ideal for growing single & multi-branch retail stores.",
                 iconRes = R.drawable.icon_pro,
                 priceValue = db?.price ?: 99.0,
                 trialDays = db?.trial_days ?: 7,
-                merchantBenefits = db?.merchant_benefits ?: listOf("Up to 10 Stores", "10 Staffs / Store", "25 Categories / Store", "500 Items / Store", "10 AI Parses / day", "Unlocked Customer Pairing (suki)", "Convert to PDF", "Convert to Excel", "Price Cloning & Export"),
-                customerBenefits = db?.customer_benefits ?: listOf("Suking Tindahan Partners: 15 Partners", "Presyohan Store Limit: 15 Stores", "Internet Search Quota: 15 Searches / day"),
+                merchantBenefits = db?.merchant_benefits?.takeIf { it.isNotEmpty() } ?: listOf("Up to 10 Stores", "10 Staffs / Store", "25 Categories / Store", "500 Items / Store", "10 AI Parses / day", "Unlocked Customer Pairing (suki)", "Convert to PDF", "Convert to Excel", "Price Cloning & Export"),
+                customerBenefits = db?.customer_benefits?.takeIf { it.isNotEmpty() } ?: listOf("Suking Tindahan Partners: 15 Partners", "Presyohan Store Limit: 15 Stores", "Internet Search Quota: 15 Searches / day"),
                 discountPercent = db?.discount_percent ?: 0.0,
                 promoPrice = db?.promo_price,
-                promoBadge = db?.promo_badge ?: "7 DAYS TRIAL",
+                promoBadge = if (db != null) db.promo_badge?.takeIf { it.isNotBlank() } else "7 DAYS TRIAL",
                 promoStartAt = db?.promo_start_at,
                 promoEndAt = db?.promo_end_at,
                 promoExpiryLabel = db?.promo_expiry_label,
@@ -614,7 +620,8 @@ object SubscriptionManager {
                 googlePlayProductId = db?.google_play_product_id ?: "presyohan_pro",
                 playMonthlyPlanId = db?.play_monthly_plan_id ?: "pro-monthly",
                 playYearlyPlanId = db?.play_yearly_plan_id ?: "pro-yearly",
-                activePlayOfferId = db?.active_play_offer_id
+                activePlayOfferId = db?.active_play_offer_id,
+                lastPlaySyncAt = db?.last_play_sync_at
             )
         }
 
@@ -644,7 +651,7 @@ object SubscriptionManager {
                 allowPdfExport = db?.has_pdf_export ?: true,
                 allowNotesExport = db?.has_notes_export ?: true,
                 hasPrioritySupport = db?.has_priority_support ?: true,
-                description = db?.description ?: "Unlocks the full POS System for ${formatPosSlotsLabel(posCap)}.",
+                description = db?.description?.takeIf { it.isNotBlank() } ?: "Unlocks the full POS System for ${formatPosSlotsLabel(posCap)}.",
                 iconRes = R.drawable.icon_vip,
                 priceValue = db?.price ?: 299.0,
                 trialDays = db?.trial_days ?: 0,
@@ -652,7 +659,7 @@ object SubscriptionManager {
                 customerBenefits = db?.customer_benefits?.takeIf { it.isNotEmpty() } ?: listOf("Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"),
                 discountPercent = db?.discount_percent ?: 0.0,
                 promoPrice = db?.promo_price,
-                promoBadge = db?.promo_badge ?: "1 POS STORE",
+                promoBadge = if (db != null) db.promo_badge?.takeIf { it.isNotBlank() } else "1 POS STORE",
                 promoStartAt = db?.promo_start_at,
                 promoEndAt = db?.promo_end_at,
                 promoExpiryLabel = db?.promo_expiry_label,
@@ -661,7 +668,8 @@ object SubscriptionManager {
                 googlePlayProductId = db?.google_play_product_id ?: "presyohan_vip",
                 playMonthlyPlanId = db?.play_monthly_plan_id ?: "vip-monthly",
                 playYearlyPlanId = db?.play_yearly_plan_id ?: "vip-yearly",
-                activePlayOfferId = db?.active_play_offer_id
+                activePlayOfferId = db?.active_play_offer_id,
+                lastPlaySyncAt = db?.last_play_sync_at
             )
         }
 
@@ -691,7 +699,7 @@ object SubscriptionManager {
                 allowPdfExport = db?.has_pdf_export ?: true,
                 allowNotesExport = db?.has_notes_export ?: true,
                 hasPrioritySupport = db?.has_priority_support ?: true,
-                description = db?.description ?: "Full POS System for multi-branch owners (${formatPosSlotsLabel(posCap)}).",
+                description = db?.description?.takeIf { it.isNotBlank() } ?: "Full POS System for multi-branch owners (${formatPosSlotsLabel(posCap)}).",
                 iconRes = R.drawable.icon_vip,
                 priceValue = db?.price ?: 499.0,
                 trialDays = db?.trial_days ?: 0,
@@ -699,7 +707,7 @@ object SubscriptionManager {
                 customerBenefits = db?.customer_benefits?.takeIf { it.isNotEmpty() } ?: listOf("Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"),
                 discountPercent = db?.discount_percent ?: 0.0,
                 promoPrice = db?.promo_price,
-                promoBadge = db?.promo_badge ?: "MULTI-BRANCH POS",
+                promoBadge = if (db != null) db.promo_badge?.takeIf { it.isNotBlank() } else "MULTI-BRANCH POS",
                 promoStartAt = db?.promo_start_at,
                 promoEndAt = db?.promo_end_at,
                 promoExpiryLabel = db?.promo_expiry_label,
@@ -708,7 +716,8 @@ object SubscriptionManager {
                 googlePlayProductId = db?.google_play_product_id ?: "presyohan_vip_multi",
                 playMonthlyPlanId = db?.play_monthly_plan_id ?: "vip-multi-monthly",
                 playYearlyPlanId = db?.play_yearly_plan_id ?: "vip-multi-yearly",
-                activePlayOfferId = db?.active_play_offer_id
+                activePlayOfferId = db?.active_play_offer_id,
+                lastPlaySyncAt = db?.last_play_sync_at
             )
         }
 
@@ -738,7 +747,7 @@ object SubscriptionManager {
                 allowPdfExport = db?.has_pdf_export ?: true,
                 allowNotesExport = db?.has_notes_export ?: true,
                 hasPrioritySupport = db?.has_priority_support ?: true,
-                description = db?.description ?: "Unlimited Upgraded POS Stores for high-volume chains & enterprise managers.",
+                description = db?.description?.takeIf { it.isNotBlank() } ?: "Unlimited Upgraded POS Stores for high-volume chains & enterprise managers.",
                 iconRes = R.drawable.icon_vip,
                 priceValue = db?.price ?: 899.0,
                 trialDays = db?.trial_days ?: 0,
@@ -746,7 +755,7 @@ object SubscriptionManager {
                 customerBenefits = db?.customer_benefits?.takeIf { it.isNotEmpty() } ?: listOf("Unlimited Suking Tindahan Partners", "Unlimited Presyohan Stores", "Unlimited Internet Search Quota"),
                 discountPercent = db?.discount_percent ?: 0.0,
                 promoPrice = db?.promo_price,
-                promoBadge = db?.promo_badge ?: "UNLIMITED POS",
+                promoBadge = if (db != null) db.promo_badge?.takeIf { it.isNotBlank() } else "UNLIMITED POS",
                 promoStartAt = db?.promo_start_at,
                 promoEndAt = db?.promo_end_at,
                 promoExpiryLabel = db?.promo_expiry_label,
@@ -755,9 +764,137 @@ object SubscriptionManager {
                 googlePlayProductId = db?.google_play_product_id ?: "presyohan_vip_chain",
                 playMonthlyPlanId = db?.play_monthly_plan_id ?: "vip-chain-monthly",
                 playYearlyPlanId = db?.play_yearly_plan_id ?: "vip-chain-yearly",
-                activePlayOfferId = db?.active_play_offer_id
+                activePlayOfferId = db?.active_play_offer_id,
+                lastPlaySyncAt = db?.last_play_sync_at
             )
         }
+
+    data class PlanDisplayModel(
+        val priceText: String,
+        val periodText: String,
+        val strikethroughPriceText: String?,
+        val badgeText: String?,
+        val promoSubtitle: String?
+    )
+
+    fun formatPhpPrice(value: Double): String {
+        val safeVal = value.coerceAtLeast(0.0)
+        return if (safeVal % 1.0 == 0.0) {
+            "₱${java.text.NumberFormat.getIntegerInstance(Locale.US).format(safeVal.toLong())}"
+        } else {
+            val nf = java.text.NumberFormat.getNumberInstance(Locale.US).apply {
+                minimumFractionDigits = 2
+                maximumFractionDigits = 2
+            }
+            "₱${nf.format(safeVal)}"
+        }
+    }
+
+    /**
+     * Single source of truth for subscription card prices, strikethroughs, badges,
+     * and promo subtitles across Paywall, Subscriptions & Plans, Full Benefits, and
+     * the POS Upgrade Store dialog.
+     */
+    fun resolvePlanDisplay(
+        tier: SubscriptionTierInfo,
+        liveOffer: GooglePlayBillingManager.LivePlayOffer? = null,
+        isYearly: Boolean = false
+    ): PlanDisplayModel {
+        val isFree = tier.id.equals("free", ignoreCase = true)
+        val isVip = isVipTier(tier.id)
+        val isGooglePlayMode = SubscriptionConfig.BILLING_MODE == BillingMode.GOOGLE_PLAY_BILLING
+
+        val priceText: String
+        val periodText: String
+        val strikethroughPriceText: String?
+
+        if (isFree) {
+            priceText = formatPhpPrice(tier.priceValue)
+            periodText = "/ forever"
+            strikethroughPriceText = null
+        } else if (isGooglePlayMode) {
+            periodText = if (isYearly) "/ year" else "/ month"
+            val syncedBasePhp = if (isYearly) tier.effectiveYearlyPriceValue else tier.priceValue
+            val hasSyncedPlayPrice = !tier.lastPlaySyncAt.isNullOrBlank() && syncedBasePhp > 0.0
+
+            when {
+                liveOffer != null && liveOffer.hasIntroDiscount -> {
+                    priceText = liveOffer.formattedPrice
+                    strikethroughPriceText = liveOffer.recurringFormattedPrice
+                }
+                liveOffer != null && !liveOffer.currencyCode.equals("PHP", ignoreCase = true) -> {
+                    priceText = liveOffer.formattedPrice
+                    strikethroughPriceText = null
+                }
+                hasSyncedPlayPrice -> {
+                    // Use exact Admin-synced PHP price so stale on-device Play Store cache
+                    // never masks a freshly synced price that live Play checkout already charges.
+                    priceText = formatPhpPrice(syncedBasePhp)
+                    strikethroughPriceText = null
+                }
+                liveOffer != null -> {
+                    priceText = liveOffer.formattedPrice
+                    strikethroughPriceText = null
+                }
+                else -> {
+                    priceText = formatPhpPrice(syncedBasePhp)
+                    strikethroughPriceText = null
+                }
+            }
+        } else {
+            priceText = if (isYearly) formatPhpPrice(tier.effectiveYearlyPriceValue) else tier.effectivePriceText
+            periodText = if (isYearly) "/ year" else tier.periodText
+            strikethroughPriceText = if (!isYearly) tier.originalPriceText else null
+        }
+
+        val promoSubtitle = if (!isFree && !isYearly && !tier.promoExpirationText.isNullOrBlank()) {
+            tier.promoExpirationText
+        } else {
+            null
+        }
+
+        val adminBadge = tier.effectiveBadgeText?.takeIf { it.isNotBlank() }
+        val badgeText = when {
+            isFree -> adminBadge ?: "BASIC PLAN"
+            isGooglePlayMode && isYearly ->
+                liveOffer?.freeTrialLabel?.uppercase(Locale.US) ?: "YEARLY SAVE"
+            adminBadge != null -> adminBadge
+            isGooglePlayMode && !liveOffer?.freeTrialLabel.isNullOrBlank() ->
+                liveOffer?.freeTrialLabel?.uppercase(Locale.US)
+            isVip && tier.maxPosStores >= 999999 -> "UNLIMITED POS"
+            isVip && tier.maxPosStores == 1 -> "1 POS STORE"
+            isVip && tier.maxPosStores > 1 -> "${tier.maxPosStores} POS STORES"
+            else -> null
+        }
+
+        return PlanDisplayModel(
+            priceText = priceText,
+            periodText = periodText,
+            strikethroughPriceText = strikethroughPriceText,
+            badgeText = badgeText,
+            promoSubtitle = promoSubtitle
+        )
+    }
+
+    /**
+     * Resolves the subscription CTA button label across Paywall and Subscriptions & Plans.
+     * Always obeys Web Admin's Custom CTA Button Label for upgrades & Paywall purchases,
+     * and uses clean "SWITCH TO <PLAN>" only for lower-tier switches on Subscriptions & Plans.
+     */
+    fun resolveCtaLabel(
+        tier: SubscriptionTierInfo,
+        isDowngrade: Boolean = false
+    ): String {
+        val upperName = tier.name.uppercase(Locale.US)
+        if (isDowngrade) {
+            return "SWITCH TO $upperName"
+        }
+        val adminCta = tier.ctaButtonText?.trim()?.takeIf { it.isNotBlank() }
+        if (adminCta != null) {
+            return adminCta
+        }
+        return "UPGRADE TO $upperName"
+    }
 
     fun getTierInfo(tierId: String?): SubscriptionTierInfo {
         return when (tierId?.lowercase()?.trim()) {

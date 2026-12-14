@@ -62,6 +62,8 @@ object GooglePlayBillingManager {
         val currencyCode: String,
         val isYearly: Boolean,
         val freeTrialLabel: String? = null,
+        val recurringFormattedPrice: String? = null,
+        val hasIntroDiscount: Boolean = false,
         val productDetails: ProductDetails
     )
 
@@ -274,7 +276,9 @@ object GooglePlayBillingManager {
         if (phases.isEmpty()) return null
 
         val freePhase = phases.firstOrNull { it.priceAmountMicros == 0L }
-        val recurringPhase = phases.lastOrNull { it.priceAmountMicros > 0L } ?: phases.last()
+        val firstPaidPhase = phases.firstOrNull { it.priceAmountMicros > 0L } ?: phases.last()
+        val recurringPhase = phases.lastOrNull { it.priceAmountMicros > 0L } ?: firstPaidPhase
+        val hasIntroDiscount = firstPaidPhase.priceAmountMicros < recurringPhase.priceAmountMicros
         val trialLabel = freePhase?.billingPeriod?.let { formatIsoBillingPeriod(it) }
 
         return LivePlayOffer(
@@ -282,11 +286,13 @@ object GooglePlayBillingManager {
             productId = pd.productId,
             basePlanId = chosenOffer.basePlanId,
             offerToken = chosenOffer.offerToken,
-            formattedPrice = recurringPhase.formattedPrice,
-            priceAmount = recurringPhase.priceAmountMicros / 1_000_000.0,
-            currencyCode = recurringPhase.priceCurrencyCode.ifBlank { "PHP" },
+            formattedPrice = firstPaidPhase.formattedPrice,
+            priceAmount = firstPaidPhase.priceAmountMicros / 1_000_000.0,
+            currencyCode = firstPaidPhase.priceCurrencyCode.ifBlank { "PHP" },
             isYearly = isYearly,
             freeTrialLabel = trialLabel,
+            recurringFormattedPrice = if (hasIntroDiscount) recurringPhase.formattedPrice else null,
+            hasIntroDiscount = hasIntroDiscount,
             productDetails = pd
         )
     }

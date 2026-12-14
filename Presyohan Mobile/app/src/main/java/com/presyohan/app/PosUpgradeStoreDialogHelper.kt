@@ -91,6 +91,15 @@ object PosUpgradeStoreDialogHelper {
                 return@launch
             }
 
+            val livePlayOffers = if (SubscriptionConfig.BILLING_MODE == BillingMode.GOOGLE_PLAY_BILLING) {
+                runCatching {
+                    GooglePlayBillingManager.queryLiveOffers(activity, isYearly = false)
+                }.getOrDefault(emptyMap())
+            } else {
+                emptyMap()
+            }
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+
             showGuidedUpgradeDialog(
                 activity = activity,
                 scope = scope,
@@ -98,7 +107,8 @@ object PosUpgradeStoreDialogHelper {
                 currentStoreId = storeId,
                 currentStoreName = storeName,
                 currentBranchName = branchName,
-                userRole = userRole
+                userRole = userRole,
+                livePlayOffers = livePlayOffers
             )
         }
     }
@@ -125,7 +135,8 @@ object PosUpgradeStoreDialogHelper {
         currentStoreId: String,
         currentStoreName: String,
         currentBranchName: String?,
-        userRole: String
+        userRole: String,
+        livePlayOffers: Map<String, GooglePlayBillingManager.LivePlayOffer> = emptyMap()
     ) {
         val dialog = Dialog(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
@@ -306,6 +317,7 @@ object PosUpgradeStoreDialogHelper {
                     container = llVipRows,
                     tiers = listOf(vipSingle, vipMulti, vipChain),
                     highlightedTierId = "vip",
+                    livePlayOffers = livePlayOffers,
                     onSelectTier = { openPaywallForTier(it) }
                 )
 
@@ -315,7 +327,12 @@ object PosUpgradeStoreDialogHelper {
                 btnSecondary.text = "Not Now"
                 btnSecondary.setOnClickListener { dialog.dismiss() }
 
-                btnPrimary.text = "Upgrade to ${vipSingle.name} (${vipSingle.effectivePriceText}/mo)"
+                val vipSingleDisplay = SubscriptionManager.resolvePlanDisplay(
+                    tier = vipSingle,
+                    liveOffer = livePlayOffers[vipSingle.id],
+                    isYearly = false
+                )
+                btnPrimary.text = "Upgrade to ${vipSingle.name} (${vipSingleDisplay.priceText}/mo)"
                 btnPrimary.setOnClickListener { openPaywallForTier("vip") }
                 return
             }
@@ -342,6 +359,7 @@ object PosUpgradeStoreDialogHelper {
                     container = llVipRows,
                     tiers = nextTiers,
                     highlightedTierId = nextTier.id,
+                    livePlayOffers = livePlayOffers,
                     onSelectTier = { openPaywallForTier(it) }
                 )
 
@@ -368,7 +386,12 @@ object PosUpgradeStoreDialogHelper {
                     btnPrimary.text = "Upgrade to ${nextTier.name}"
                     btnPrimary.setOnClickListener { openPaywallForTier(nextTier.id) }
                 } else {
-                    btnPrimary.text = "Upgrade to ${nextTier.name} (${nextTier.effectivePriceText}/mo)"
+                    val nextDisplay = SubscriptionManager.resolvePlanDisplay(
+                        tier = nextTier,
+                        liveOffer = livePlayOffers[nextTier.id],
+                        isYearly = false
+                    )
+                    btnPrimary.text = "Upgrade to ${nextTier.name} (${nextDisplay.priceText}/mo)"
                     btnPrimary.setOnClickListener { openPaywallForTier(nextTier.id) }
                 }
                 return
@@ -591,6 +614,7 @@ object PosUpgradeStoreDialogHelper {
         container: LinearLayout,
         tiers: List<SubscriptionTierInfo>,
         highlightedTierId: String,
+        livePlayOffers: Map<String, GooglePlayBillingManager.LivePlayOffer> = emptyMap(),
         onSelectTier: (String) -> Unit
     ) {
         container.removeAllViews()
@@ -638,8 +662,13 @@ object PosUpgradeStoreDialogHelper {
             leftCol.addView(tvCap)
             leftCol.addView(tvDesc)
 
+            val tierDisplay = SubscriptionManager.resolvePlanDisplay(
+                tier = tier,
+                liveOffer = livePlayOffers[tier.id],
+                isYearly = false
+            )
             val tvPrice = TextView(activity).apply {
-                text = "${tier.effectivePriceText}/mo"
+                text = "${tierDisplay.priceText}/mo"
                 setTextColor(ContextCompat.getColor(activity, R.color.presyo_orange))
                 textSize = 13.5f
                 setTypeface(null, Typeface.BOLD)

@@ -85,7 +85,12 @@ object PaywallUiController {
         var selectedTier = if (normalizedInitial in tierIds) normalizedInitial else "pro"
 
         val adapter = PaywallCardAdapter(buildLiveTiers()) { tierId ->
-            PlanBenefitsDialog.show(context, tierId)
+            PlanBenefitsDialog.show(
+                context = context,
+                tierId = tierId,
+                liveOffer = livePlayOffers[tierId],
+                isYearly = isYearlyBilling
+            )
         }
         viewPagerCards.adapter = adapter
         viewPagerCards.offscreenPageLimit = 1
@@ -169,31 +174,18 @@ object PaywallUiController {
                 if (isVip) R.color.presyo_teal else R.color.presyo_orange
             )
 
+            btnPaywallCta.text = SubscriptionManager.resolveCtaLabel(
+                tier = tierInfo,
+                isDowngrade = false
+            )
+
             if (isGooglePlayMode) {
-                val liveOffer = livePlayOffers[selectedTier]
-                val priceLabel = liveOffer?.formattedPrice
-                    ?: if (isYearlyBilling) tierInfo.effectiveYearlyPriceText else tierInfo.effectivePriceText
-                val periodSuffix = if (isYearlyBilling) "/YR" else "/MO"
-
-                btnPaywallCta.text = when {
-                    !liveOffer?.freeTrialLabel.isNullOrBlank() ->
-                        "START ${liveOffer!!.freeTrialLabel!!.uppercase(Locale.US)}"
-                    else -> "SUBSCRIBE - $priceLabel$periodSuffix"
-                }
-
                 tvPaywallFooterSubtitle.text = if (isVip) {
                     "${SubscriptionManager.formatPosSlotsLabel(tierInfo.maxPosStores)} | Auto-renews in Google Play"
                 } else {
                     "Auto-renews until canceled in Google Play."
                 }
             } else {
-                val adminCta = tierInfo.ctaButtonText?.trim()
-                btnPaywallCta.text = when {
-                    !adminCta.isNullOrBlank() -> adminCta
-                    tierInfo.trialDays > 0 -> "START ${tierInfo.trialDays}-DAY FREE TRIAL"
-                    else -> "UPGRADE TO ${tierInfo.name.uppercase(Locale.US)} (${tierInfo.effectivePriceText}/MO)"
-                }
-
                 tvPaywallFooterSubtitle.text = if (isVip) {
                     "${SubscriptionManager.formatPosSlotsLabel(tierInfo.maxPosStores)}  |  Cancel Anytime"
                 } else {

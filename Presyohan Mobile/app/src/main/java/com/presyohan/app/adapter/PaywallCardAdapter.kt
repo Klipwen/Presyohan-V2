@@ -12,12 +12,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
-import com.presyohan.app.BillingMode
 import com.presyohan.app.GooglePlayBillingManager
 import com.presyohan.app.R
-import com.presyohan.app.SubscriptionConfig
 import com.presyohan.app.SubscriptionTierInfo
-import java.util.Locale
 
 class PaywallCardAdapter(
     private var tiers: List<SubscriptionTierInfo>,
@@ -75,7 +72,6 @@ class PaywallCardAdapter(
         ) {
             val context = itemView.context
             val isVip = com.presyohan.app.SubscriptionManager.isVipTier(tier.id)
-            val isGooglePlayMode = SubscriptionConfig.BILLING_MODE == BillingMode.GOOGLE_PLAY_BILLING
 
             // Card Border & Background
             cardContainer.setBackgroundResource(if (isVip) R.drawable.bg_paywall_card_vip else R.drawable.bg_paywall_card_pro)
@@ -89,52 +85,34 @@ class PaywallCardAdapter(
             tvCardTierTitle.text = tier.name
             tvCardTierTitle.setTextColor(primaryColor)
 
-            // Prices (Google Play live localized pricing in GOOGLE_PLAY_BILLING mode)
+            val display = com.presyohan.app.SubscriptionManager.resolvePlanDisplay(
+                tier = tier,
+                liveOffer = liveOffer,
+                isYearly = isYearlyBilling
+            )
+
+            // Prices (unified Play + Admin synced display)
             tvCardEffectivePrice.setTextColor(primaryColor)
-            if (isGooglePlayMode) {
-                if (liveOffer != null) {
-                    tvCardEffectivePrice.text = liveOffer.formattedPrice
-                    tvCardPeriod.text = if (isYearlyBilling) "/ year" else "/ month"
-                    tvCardOriginalPrice.visibility = View.GONE
-                } else {
-                    tvCardEffectivePrice.text = if (isYearlyBilling) tier.effectiveYearlyPriceText else tier.effectivePriceText
-                    tvCardPeriod.text = if (isYearlyBilling) "/ year" else "/ month"
-                    if (!isYearlyBilling && tier.originalPriceText != null) {
-                        tvCardOriginalPrice.text = tier.originalPriceText
-                        tvCardOriginalPrice.paintFlags = tvCardOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-                        tvCardOriginalPrice.visibility = View.VISIBLE
-                    } else {
-                        tvCardOriginalPrice.visibility = View.GONE
-                    }
-                }
+            tvCardEffectivePrice.text = display.priceText
+            tvCardPeriod.text = display.periodText
+            if (!display.strikethroughPriceText.isNullOrBlank()) {
+                tvCardOriginalPrice.text = display.strikethroughPriceText
+                tvCardOriginalPrice.paintFlags = tvCardOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
+                tvCardOriginalPrice.visibility = View.VISIBLE
             } else {
-                tvCardEffectivePrice.text = tier.effectivePriceText
-                if (tier.originalPriceText != null) {
-                    tvCardOriginalPrice.text = tier.originalPriceText
-                    tvCardOriginalPrice.paintFlags = tvCardOriginalPrice.paintFlags or Paint.STRIKE_THRU_TEXT_FLAG
-                    tvCardOriginalPrice.visibility = View.VISIBLE
-                } else {
-                    tvCardOriginalPrice.visibility = View.GONE
-                }
-                tvCardPeriod.text = tier.periodText
+                tvCardOriginalPrice.visibility = View.GONE
             }
 
-            // Promo expiration
-            if (!tier.promoExpirationText.isNullOrBlank() && !isYearlyBilling) {
-                tvCardPromoExpiration.text = tier.promoExpirationText
+            // Promo subtitle
+            if (!display.promoSubtitle.isNullOrBlank()) {
+                tvCardPromoExpiration.text = display.promoSubtitle
                 tvCardPromoExpiration.visibility = View.VISIBLE
             } else {
                 tvCardPromoExpiration.visibility = View.GONE
             }
 
             // Promo / Trial / Yearly Badge Chip
-            val badgeText = when {
-                isGooglePlayMode && !liveOffer?.freeTrialLabel.isNullOrBlank() ->
-                    liveOffer?.freeTrialLabel?.uppercase(Locale.US)
-                isGooglePlayMode && isYearlyBilling ->
-                    "YEARLY SAVE"
-                else -> tier.effectiveBadgeText
-            }
+            val badgeText = display.badgeText
             if (!badgeText.isNullOrBlank()) {
                 tvCardPromoBadge.text = badgeText
                 tvCardPromoBadge.setBackgroundResource(if (isVip) R.drawable.bg_promo_chip_teal else R.drawable.bg_promo_chip_orange)
@@ -167,18 +145,14 @@ class PaywallCardAdapter(
             val checkIconRes = if (isVip) R.drawable.ic_check_circle_teal else R.drawable.ic_check_circle_orange
             val density = context.resources.displayMetrics.density
 
-            // 1. Gather Merchant Benefits (up to 6 max)
+            // 1. Gather Merchant Benefits (up to 6 max — follows Admin list directly)
             val rawMerchant = mutableListOf<String>()
-            if (isVip && tier.maxPosStores > 0) {
-                val posLabel = com.presyohan.app.SubscriptionManager.formatPosSlotsLabel(tier.maxPosStores)
-                val alreadyHasPos = tier.merchantBenefits.any { it.contains("POS", ignoreCase = true) }
-                if (!alreadyHasPos) {
-                    rawMerchant.add(posLabel)
-                }
-            }
             if (tier.merchantBenefits.isNotEmpty()) {
                 rawMerchant.addAll(tier.merchantBenefits)
             } else {
+                if (isVip && tier.maxPosStores > 0) {
+                    rawMerchant.add(com.presyohan.app.SubscriptionManager.formatPosSlotsLabel(tier.maxPosStores))
+                }
                 rawMerchant.add(if (tier.storeLimit > 900) "Unlimited Stores" else "Up to ${tier.storeLimit} Stores")
                 rawMerchant.add(if (tier.itemsPerStoreLimit > 9000) "Unlimited items / store" else "${tier.itemsPerStoreLimit} items / store")
                 rawMerchant.add(if (tier.categoriesPerStoreLimit > 900) "Unlimited Categories" else "${tier.categoriesPerStoreLimit} categories / store")

@@ -522,11 +522,52 @@ export default function SubscriptionManagement() {
     }
   };
 
+  const invokePlayPriceSync = async ({
+    tierId,
+    monthlyPrice,
+    yearlyPrice,
+    productId,
+    monthlyPlanId,
+    yearlyPlanId,
+    migrateExisting
+  }) => {
+    const { data, error: fnErr } = await supabase.functions.invoke('sync-play-store-pricing', {
+      body: {
+        tierId,
+        monthlyPrice,
+        yearlyPrice,
+        productId,
+        monthlyPlanId: monthlyPlanId || undefined,
+        yearlyPlanId: yearlyPlanId || undefined,
+        migrateExisting: Boolean(migrateExisting)
+      }
+    });
+
+    if (fnErr) {
+      let detailMsg = fnErr.message || 'Edge Function sync failed.';
+      try {
+        if (fnErr.context && typeof fnErr.context.json === 'function') {
+          const errBody = await fnErr.context.json();
+          if (errBody?.error) detailMsg = errBody.error;
+        } else if (fnErr.context && typeof fnErr.context.text === 'function') {
+          const errText = await fnErr.context.text();
+          if (errText) detailMsg = errText;
+        }
+      } catch (_) {}
+      throw new Error(detailMsg);
+    }
+    if (data?.error) {
+      throw new Error(data.error);
+    }
+    return data?.synced_at || data?.syncedAt || new Date().toISOString();
+  };
+
   const handleSaveTier = async (e) => {
     e.preventDefault();
     if (!editingTier) return;
     setMutating(true);
     try {
+      const prevTier = tiers.find(t => t.tier_id === editingTier.tier_id);
       const dbPayload = {
         tier_id: editingTier.tier_id,
         name: editingTier.name,
@@ -579,15 +620,55 @@ export default function SubscriptionManagement() {
 
       if (error) throw error;
 
+      // Auto-sync to Google Play whenever Monthly or Yearly price changed on a paid tier
+      let syncedAt = prevTier?.last_play_sync_at || editingTier.last_play_sync_at || null;
+      let playSyncWarning = null;
+      const priceChanged =
+        Number(prevTier?.price ?? 0) !== dbPayload.price ||
+        Number(prevTier?.yearly_price ?? 0) !== Number(dbPayload.yearly_price ?? 0);
+      const shouldAutoSyncPlay =
+        editingTier.tier_id !== 'free' &&
+        Boolean(dbPayload.google_play_product_id) &&
+        dbPayload.price > 0 &&
+        (priceChanged || !syncedAt);
+
+      if (shouldAutoSyncPlay) {
+        try {
+          syncedAt = await invokePlayPriceSync({
+            tierId: editingTier.tier_id,
+            monthlyPrice: dbPayload.price,
+            yearlyPrice: dbPayload.yearly_price,
+            productId: dbPayload.google_play_product_id,
+            monthlyPlanId: dbPayload.play_monthly_plan_id,
+            yearlyPlanId: dbPayload.play_yearly_plan_id,
+            migrateExisting: playMigrateExisting
+          });
+        } catch (syncErr) {
+          console.error('Auto Google Play price sync error:', syncErr);
+          playSyncWarning = syncErr.message || 'Could not sync price to Google Play.';
+        }
+      }
+
       // Update local state immediately so all 5 tiers stay present without flickering or disappearing
       setTiers(prev => {
-        const updated = prev.map(t => t.tier_id === editingTier.tier_id ? { ...t, ...editingTier } : t);
+        const updated = prev.map(t =>
+          t.tier_id === editingTier.tier_id ? { ...t, ...editingTier, last_play_sync_at: syncedAt } : t
+        );
         return updated.sort((a, b) => (TIER_ORDER_MAP[a.tier_id] || (a.display_order ?? 99)) - (TIER_ORDER_MAP[b.tier_id] || (b.display_order ?? 99)));
       });
 
-      alert(`Success! Updated ${editingTier.name} subscription parameters.`);
-      setEditingTier(null);
-      await loadTiersAndData();
+      if (playSyncWarning) {
+        setPlaySyncFeedback({ ok: false, text: playSyncWarning });
+        alert(`Saved ${editingTier.name} to Supabase, but Google Play price sync failed: ${playSyncWarning}`);
+        await loadTiersAndData();
+      } else {
+        const syncNote = shouldAutoSyncPlay
+          ? ` and synced prices to Google Play (Monthly ₱${dbPayload.price}${dbPayload.yearly_price ? `, Yearly ₱${dbPayload.yearly_price}` : ''})`
+          : '';
+        alert(`Success! Updated ${editingTier.name} subscription parameters${syncNote}.`);
+        setEditingTier(null);
+        await loadTiersAndData();
+      }
     } catch (err) {
       console.error('Failed to update tier:', err);
       alert('Error updating tier: ' + err.message);
@@ -634,36 +715,15 @@ export default function SubscriptionManagement() {
 
       if (saveErr) throw saveErr;
 
-      const { data, error: fnErr } = await supabase.functions.invoke('sync-play-store-pricing', {
-        body: {
-          tierId: editingTier.tier_id,
-          monthlyPrice,
-          yearlyPrice,
-          productId,
-          monthlyPlanId: editingTier.play_monthly_plan_id?.trim() || undefined,
-          yearlyPlanId: editingTier.play_yearly_plan_id?.trim() || undefined,
-          migrateExisting: playMigrateExisting
-        }
+      const syncedAt = await invokePlayPriceSync({
+        tierId: editingTier.tier_id,
+        monthlyPrice,
+        yearlyPrice,
+        productId,
+        monthlyPlanId: editingTier.play_monthly_plan_id?.trim() || null,
+        yearlyPlanId: editingTier.play_yearly_plan_id?.trim() || null,
+        migrateExisting: playMigrateExisting
       });
-
-      if (fnErr) {
-        let detailMsg = fnErr.message || 'Edge Function sync failed.';
-        try {
-          if (fnErr.context && typeof fnErr.context.json === 'function') {
-            const errBody = await fnErr.context.json();
-            if (errBody?.error) detailMsg = errBody.error;
-          } else if (fnErr.context && typeof fnErr.context.text === 'function') {
-            const errText = await fnErr.context.text();
-            if (errText) detailMsg = errText;
-          }
-        } catch (_) {}
-        throw new Error(detailMsg);
-      }
-      if (data?.error) {
-        throw new Error(data.error);
-      }
-
-      const syncedAt = data?.synced_at || data?.syncedAt || new Date().toISOString();
       setEditingTier(prev => (prev ? { ...prev, last_play_sync_at: syncedAt } : prev));
       setTiers(prev =>
         prev.map(t =>
